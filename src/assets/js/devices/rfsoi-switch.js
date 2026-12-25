@@ -141,7 +141,7 @@ function harmonics(st, PdBm) {
 }
 
 const bench = {
-  intro: "One arm of an antenna switch: a series stack of N transistors from the power amplifier to the antenna, and a shunt stack to ground. ON: series conducts, shunt blocks. OFF: the reverse, while the PA drives the antenna through another arm, so its full swing must be shared across this OFF stack.",
+  intro: "One arm of an antenna switch: a series stack of N transistors from the power amplifier to the antenna, and a shunt stack to ground. ON: series conducts, shunt blocks. OFF: the reverse, while the PA feeds another antenna through a parallel arm: its line keeps the full swing, which this OFF stack must share out.",
   animated: true,
   controls: [
     { label: "Switch state", color: "ph", items: [{ id: "state", type: "seg", options: [["on", "Series ON (thru)"], ["off", "Series OFF (isolate)"]], value: "on" }, { id: "N", label: "FETs in each stack", min: 1, max: 14, step: 1, value: 8, fmt: (v) => v + "" }, { id: "W", label: "Series stack width", min: 0.5, max: 6, step: 0.1, value: 3, fmt: (v) => v.toFixed(1) + " mm" }] },
@@ -169,7 +169,7 @@ const bench = {
   <path class="rf" d="M750,150 V258 H770" stroke-dasharray="4 3"/>
   <rect class="bx" x="300" y="20" width="230" height="50" rx="5"/><text class="lb" x="415" y="42" text-anchor="middle">Gate bias network</text><text class="sub" x="415" y="60" text-anchor="middle">+2.5 V ON / −2.5 V OFF via big R</text>
   <path class="dc" d="M415,70 V125"/>
-  <text class="cap" x="250" y="205">substrate under the stack: HR-Si (+ trap-rich)</text>`,
+  <text class="cap" x="250" y="232">substrate under the stack: HR-Si (+ trap-rich)</text>`,
   },
   tps: [{ n: 1, x: 200, y: 120, label: "RF source" }, { n: 2, x: 415, y: 195, label: "series stack" }, { n: 3, x: 555, y: 240, label: "shunt stack" }, { n: 4, x: 700, y: 150, label: "antenna port" }, { n: 5, x: 855, y: 214, label: "spectrum analyser" }],
   sections: [{ k: "tp", t: "Test points", n: "From the PA, through the stacks, to the antenna and the spectrum analyser." }, { k: "ana", t: "Design trade-offs", n: "Width, stack height and substrate: the three knobs of an RF switch." }],
@@ -177,7 +177,7 @@ const bench = {
     { id: "tp1", tp: 1, s: "tp", d: "rf", dn: "RF", t: "RF source", x: "Incident sine wave. Its peak voltage on 50 Ω is what the OFF stack must survive.", eq: "V<sub>pk</sub> = <span class=\"rt\">√</span><span class=\"rad\">2·P·Z<sub>0</sub></span>,&nbsp; P[W] = 10<sup>(P<sub>dBm</sub>−30)/10</sup>" },
     { id: "tp2", tp: 2, s: "tp", d: "ph", dn: "stack", t: "Series stack: voltage per FET", x: "OFF: the swing divides across the stack; parasitic capacitance to the substrate loads the first FETs most. ON: each FET drops only I·R_on.", eq: "OFF: V<sub>k</sub> from the C<sub>off</sub>–C<sub>p</sub> ladder,&nbsp; ΣV<sub>k</sub> = V<sub>pk</sub><br>ON: V<sub>k</sub> = I·R<sub>on</sub>/W" },
     { id: "tp3", tp: 3, s: "tp", d: "ph", dn: "stack", t: "Shunt stack", x: "Mirror of the series stack. ON-state: the shunt is OFF and adds capacitance (loss at high frequency). OFF-state: the shunt is ON and shorts leakage to ground (isolation).", eq: "Y<sub>sh</sub> = jωC<sub>off,sh</sub> (thru) or 1/R<sub>on,sh</sub> (isolate)" },
-    { id: "tp4", tp: 4, s: "tp", d: "opt", dn: "S-parameter", t: "Antenna port: |S21| vs frequency", x: "Insertion loss (ON) or isolation (OFF). Thin line: the other state for comparison. Marker: the source frequency.", eq: "S<sub>21</sub> = 2 / (A + B/Z<sub>0</sub> + CZ<sub>0</sub> + D),&nbsp; ABCD = series Z · shunt (Y<sub>sh</sub> + Y<sub>sub</sub>)", h: "tall" },
+    { id: "tp4", tp: 4, s: "tp", d: "opt", dn: "S-parameter", t: "Antenna port: |S21| vs frequency", x: "Insertion loss (ON) or isolation (OFF). In the OFF view, the thin line at the top is the ON state. Marker: the source frequency.", eq: "S<sub>21</sub> = 2 / (A + B/Z<sub>0</sub> + CZ<sub>0</sub> + D),&nbsp; ABCD = series Z · shunt (Y<sub>sh</sub> + Y<sub>sub</sub>)", h: "tall" },
     { id: "tp5", tp: 5, s: "tp", d: "rf", dn: "instrument", t: "Spectrum analyser", x: "Output spectrum: fundamental and the 2nd and 3rd harmonics. The spurious-emission limit for phones is −30 dBm above 1 GHz; designers keep at least 10 dB of margin (line). In the OFF state the harmonics are those this arm adds to the path in use.", eq: "P<sub>H2</sub> ≈ 2P<sub>in</sub> − k<sub>2</sub>(substrate, W),&nbsp; P<sub>H3</sub> ≈ 3P<sub>in</sub> − k<sub>3</sub>(N)" },
     { id: "a1", chip: "R·C", s: "ana", d: "an", dn: "trade-off", t: "Width trade-off at the source frequency", x: "Wider FETs: lower R_on (less ON loss) but more C_off (worse OFF isolation). The product R_on·C_off is the technology figure of merit.", eq: "R<sub>on</sub>·C<sub>off</sub> = " + (RON_MM * COFF_MM * 1000).toFixed(0) + " fs,&nbsp; f<sub>c</sub> = 1/(2πR<sub>on</sub>C<sub>off</sub>)" },
     { id: "a2", chip: "H vs P", s: "ana", d: "an", dn: "linearity", t: "Harmonics vs input power", x: "Slopes 2:1 and 3:1. Dashed: the other substrate option. Trap-rich mostly helps H2, stacking helps H3 (60 dB per decade of N).", eq: "H2: slope 2 dB/dB,&nbsp; H3: slope 3 dB/dB" },
@@ -231,17 +231,17 @@ const bench = {
     const b3 = bars(R.vsh);
     api.plot("tp3", { xmin: 0.4, xmax: st.N + 0.6, ymin: 0, ymax: Math.max(BV * 1.25, Math.max(...R.vsh) * 1.15), xstep: st.N > 8 ? 2 : 1, xlabel: "FET #", ylabel: "V_peak (V)", series: [{ x: b3.xs, y: b3.ys, color: on ? C.ph : C.ok, w: 1.4, fill: on ? C.ph : C.ok, fillAlpha: 0.3 }], hlines: [{ y: BV, color: C.bad, dash: [4, 3], label: "breakdown" }] });
     api.ro("tp3", [["State", on ? "OFF" : "ON"], [on ? "C_off,sh" : "R_on,sh", on ? ((COFF_MM * st.W / 2 / st.N) * 1000).toFixed(0) + " fF" : ((RON_MM / (st.W / 2)) * st.N).toFixed(2) + " Ω"]]);
-    api.plot("tp4", { xlog: true, xmin: 0.1, xmax: 20, xlabel: "f (GHz)", ylabel: "|S21| (dB)", ymin: on ? -3 : -70, ymax: on ? 0.2 : 0, series: [{ x: R.fr, y: R.s21o, color: C.muted, w: 1, dash: [3, 3] }, { x: R.fr, y: R.s21, color: C.opt, w: 2.2 }], points: [{ x: st.f, y: R.now, color: C.ink, label: R.now.toFixed(2) + " dB" }] });
+    api.plot("tp4", { xlog: true, xmin: 0.1, xmax: 20, xlabel: "f (GHz)", ylabel: "|S21| (dB)", ymin: on ? -3 : -70, ymax: on ? 0.2 : 0, series: [{ x: R.fr, y: R.s21o, color: C.muted, w: 1, dash: [3, 3], label: on ? "series OFF" : "series ON" }, { x: R.fr, y: R.s21, color: C.opt, w: 2.2, label: on ? "series ON" : "series OFF" }], points: [{ x: st.f, y: R.now, color: C.ink, label: R.now.toFixed(2) + " dB" }] });
     api.eqv("tp4", `f_c = 1/(2πR_onC_off) = ${(1 / (2 * PI * RON_MM * COFF_MM * 1e-12) / 1e9).toFixed(0)} GHz`);
     api.ro("tp4", [[on ? "Insertion loss" : "Isolation", (-R.now).toFixed(2) + " dB"], ["Substrate", st.tr ? "trap-rich" : "HR-SOI (PSC)"], ["At 6 GHz", (-arm(st, 6)).toFixed(2) + " dB"]]);
     // TP5: spectrum bars
     const Pout = st.P + R.now, lines = [[1, Pout], [2, R.H.h2], [3, R.H.h3]];
     const xs = [], ys = []; for (const [k, p] of lines) { xs.push(k, k, NaN); ys.push(-120, p, NaN); }
-    api.plot("tp5", { xmin: 0.5, xmax: 3.5, ymin: -120, ymax: 45, xstep: 1, xlabel: "harmonic (× f₀)", ylabel: "P (dBm)", series: [{ x: xs, y: ys, color: C.rf, w: 4 }], hlines: [{ y: -40, color: C.bad, dash: [3, 3], label: "design target" }], labels: lines.map(([k, p]) => ({ x: k, y: p, text: p.toFixed(0) + " dBm", dx: 8, color: C.ink })) });
+    api.plot("tp5", { xmin: 0.5, xmax: 4, ymin: -120, ymax: 45, xstep: 1, xlabel: "harmonic (× f₀)", ylabel: "P (dBm)", series: [{ x: xs, y: ys, color: C.rf, w: 4 }], hlines: [{ y: -40, color: C.bad, dash: [3, 3], label: "design target" }], labels: lines.map(([k, p]) => ({ x: k, y: p, text: p.toFixed(0) + " dBm", dx: 8, color: C.ink })) });
     api.ro("tp5", [["Fundamental", Pout.toFixed(1) + " dBm"], ["H2", R.H.h2.toFixed(1) + " dBm", R.H.h2 > -40 ? "warn" : "good"], ["H3", R.H.h3.toFixed(1) + " dBm", R.H.h3 > -40 ? "warn" : "good"]]);
     api.plot("a1", { xmin: 0.5, xmax: 6, ymin: 0, xlabel: "series stack width W (mm)", ylabel: "dB", series: [{ x: R.ws, y: map(R.wIL, (v) => v * 10), color: C.ok, w: 2, label: "insertion loss ×10" }, { x: R.ws, y: R.wIso, color: C.ph, w: 2, label: "isolation" }], legend: true, vlines: [{ x: st.W, color: C.ink, dash: [2, 3] }] });
     api.ro("a1", [["IL at W", (-arm({ ...st, state: "on" }, st.f)).toFixed(2) + " dB"], ["Isolation at W", (-arm({ ...st, state: "off" }, st.f)).toFixed(1) + " dB"]]);
-    api.plot("a2", { xmin: 0, xmax: 40, ymin: -140, ymax: 0, xlabel: "P_in (dBm)", ylabel: "P (dBm)", series: [{ x: R.ps, y: R.h2o, color: C.muted, w: 1, dash: [3, 3] }, { x: R.ps, y: R.h2, color: C.rf, w: 2, label: "H2" }, { x: R.ps, y: R.h3, color: C.ph, w: 2, label: "H3" }], legend: true, vlines: [{ x: st.P, color: C.ink, dash: [2, 3] }], hlines: [{ y: -40, color: C.bad, dash: [3, 3] }] });
+    api.plot("a2", { xmin: 0, xmax: 40, ymin: -140, ymax: 0, xlabel: "P_in (dBm)", ylabel: "P (dBm)", series: [{ x: R.ps, y: R.h2o, color: C.muted, w: 1, dash: [3, 3], label: st.tr ? "H2, HR-SOI" : "H2, trap-rich" }, { x: R.ps, y: R.h2, color: C.rf, w: 2, label: "H2" }, { x: R.ps, y: R.h3, color: C.ph, w: 2, label: "H3" }], legend: true, vlines: [{ x: st.P, color: C.ink, dash: [2, 3] }], hlines: [{ y: -40, color: C.bad, dash: [3, 3] }] });
     api.ro("a2", [["H2 now", R.H.h2.toFixed(1) + " dBm"], ["H3 now", R.H.h3.toFixed(1) + " dBm"], ["Trap-rich gain on H2", "30 dB"]]);
   },
 };
