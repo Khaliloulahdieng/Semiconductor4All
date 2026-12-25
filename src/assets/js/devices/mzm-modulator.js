@@ -21,8 +21,8 @@ function lateral(V) {    // V = voltage on the n contact (p contact grounded); V
 }
 // plasma-dispersion effect at 1550 nm (Soref)
 const dnE = (N) => -8.8e-22 * N, dnH = (N) => -8.5e-18 * Math.pow(N, 0.8);
-// one 3 mm arm, used by both views. MODE: fraction of the optical mode per nm of rib width at the junction (a centred 500 × 220 nm
-// rib gives 2.4–2.9×10⁻³); ALPHA0: undepleted free-carrier absorption (Soref), HRIB: junction height
+// one 3 mm arm, used by both views. MODE: fraction of the optical mode per nm of rib width at the junction. An effective-index
+// estimate of the 500 × 220 nm rib gives about 2.9×10⁻³; 2.4×10⁻³ matches simulated V_πL of real devices (≈ 1.7 V·cm). ALPHA0: undepleted free-carrier absorption (Soref), HRIB: junction height
 const LARM = 0.3, LAM = 1.55e-4, HRIB = 220e-7, MODE = 2.4e-3; // cm, cm, cm, 1/nm
 const VBI = builtIn(NA, ND), W1 = depletionWidth(1, NA, ND);     // W = W1·√(V_bi + V_R)
 const FN = NA / (NA + ND), FP = ND / (NA + ND);                  // share of W on the n and p sides
@@ -198,7 +198,7 @@ const bench = {
     { id: "atr", chip: "P–Δφ", s: "ana", d: "an", dn: "static", t: "Transfer curve", x: "The cos² curve with the operating point and the RF excursion mapped onto it. Quadrature (0.5π) is the most linear point.", eq: "P(Δφ) = P<sub>in</sub>·|r·t<sub>1</sub>e<sup>jΔφ</sup> + (1−r)·t<sub>2</sub>|²" },
     { id: "aphv", chip: "φ–V", s: "ana", d: "an", dn: "junction", t: "Phase law and bandwidth", x: "Sub-linear depletion phase law with the arm-1 swing. Higher V_R: less efficient (larger V_π) but less capacitance (faster).", eq: "dφ/dV = K/(2<span class=\"rt\">√</span><span class=\"rad\">V<sub>bi</sub>+V<sub>R</sub></span>),&nbsp; α<sub>RF</sub> = a√f + ½Z<sub>0</sub>R<sub>j</sub>(2πfC<sub>j</sub>)²" },
   ],
-  foot: "Model: φ = K(√(V_bi+V_R) − √V_bi) with K = 1.75 rad/√V per 3 mm arm and V_bi = 0.94 V, both from the 5×10¹⁷/5×10¹⁷ cm⁻³ junction of the atomic view; C_j = ε_Si·h/W (0.19 fF/µm at 2 V); carrier absorption + 2 dB/cm scattering; travelling-wave electrode with 34 Ω loaded impedance, 7.2 Ω·mm junction resistance, metal loss 1.2 Np/cm at 30 GHz, applied as a single pole at the electro-optic 3 dB point; 52/48 MMI split; 4 dB coupling loss; PD 0.9 A/W. Real junctions, with graded doping, are typically 20–40 % less efficient. Velocity mismatch, RF reflections, heater dynamics and chirp are not modelled. Values are illustrative.",
+  foot: "Model: φ = K(√(V_bi+V_R) − √V_bi) with K = 1.75 rad/√V per 3 mm arm and V_bi = 0.94 V, both from the 5×10¹⁷/5×10¹⁷ cm⁻³ junction of the atomic view; C_j = ε_Si·h/W (0.19 fF/µm at 2 V); carrier absorption + 2 dB/cm scattering; travelling-wave electrode with 34 Ω loaded impedance, 7.2 Ω·mm junction resistance, metal loss 1.2 Np/cm at 30 GHz, applied as a single pole at the electro-optic 3 dB point; 52/48 MMI split; 4 dB coupling loss; PD 0.9 A/W. Measured devices of this type need more voltage (V_πL of about 2.4 to 2.7 V·cm). Velocity mismatch, RF reflections, heater dynamics and chirp are not modelled. Values are illustrative.",
   sim(st) {
     seed = 12345;
     const R = {};
