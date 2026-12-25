@@ -48,9 +48,9 @@ export function mountBench(host, def, opts = {}) {
     g.setAttribute("class", "tp");
     g.setAttribute("tabindex", "0");
     g.setAttribute("role", "button");
-    g.setAttribute("aria-label", `TP${tp.n} ${tp.label}`);
     g.dataset.tp = tp.n;
-    g.innerHTML = `<circle class="hit" cx="${tp.x}" cy="${tp.y}" r="18"/><circle class="dot" cx="${tp.x}" cy="${tp.y}" r="13"/><text x="${tp.x}" y="${tp.y}">${tp.n}</text><title>TP${tp.n} · ${tp.label}</title>`;
+    // the title is both the tooltip and the accessible name
+    g.innerHTML = `<title>Test point ${tp.n}: ${tp.label}</title><circle class="hit" cx="${tp.x}" cy="${tp.y}" r="20"/><circle class="dot" cx="${tp.x}" cy="${tp.y}" r="13"/><text x="${tp.x}" y="${tp.y}">${tp.n}</text>`;
     tpg.appendChild(g);
   }
 

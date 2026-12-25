@@ -11,7 +11,7 @@ description: Technical articles on semiconductor devices, each linked to live si
     <p class="lead">{{ description }} Subscribe with the <a href="/feed.xml">Atom feed</a>.</p>
   </header>
   {%- if collections.tagList.length %}
-  <div class="tech-switch" aria-label="Topics">
+  <div class="tech-switch" role="navigation" aria-label="Topics">
     {%- for t in collections.tagList %}<a class="pill" href="/blog/tags/{{ t | slug2 }}/">#{{ t }}</a>{% endfor %}
   </div>
   {%- endif %}

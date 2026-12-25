@@ -10,6 +10,8 @@
 .sim{display:flex;flex-direction:column;gap:16px;font-size:14px;line-height:1.5}
 .sim-embed .sim{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px}
 
+/* article text styles must not reach into an embedded simulation */
+.sim h2,.sim h3,.sim p{margin:0}
 .sim .lbl{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .sim button{font:500 13px var(--f-body);color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:4px;padding:6px 11px;cursor:pointer}
 .sim button:hover{border-color:var(--ink)}
@@ -128,6 +130,7 @@
   .sim button,.sim .seg button,.sim button.quiet,.sim button.csv{min-height:40px;min-width:40px}
   .ctl input[type=range],.chk,.tools input{min-height:36px}
   .chk input{width:20px;height:20px}
+  .schem .tp .hit{r:30px}
 }
 @media (max-width:900px){.atom-main{grid-template-columns:1fr}}
 @media (prefers-reduced-motion: reduce){.schem .flow{animation:none}.card{transition:none}}
