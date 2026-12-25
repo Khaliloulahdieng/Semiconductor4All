@@ -35,7 +35,7 @@ You need [Node.js](https://nodejs.org/) 22, the version used by the automated ch
 ```bash
 npm ci
 npm start        # http://localhost:8080, reloads when a file changes, shows drafts
-npm test         # every device at its defaults, in every scenario and at the ends of every control; links; CSV
+npm test         # every device at its defaults, in every scenario and at the ends of every control; key physics results; links; CSV
 npm run build    # the finished site in _site/, without drafts
 ```
 
@@ -91,5 +91,5 @@ The address is `/blog/my-topic/`, from the folder name, so do not rename the fol
 
 - **Now:** the site is hosted on Cloudflare Pages by direct upload. Run `npm run build` and upload the `_site/` folder. Pushing to GitHub does not publish anything.
 - **Checks:** GitHub Actions runs the tests and the build on every pull request and on `main` (`.github/workflows/ci.yml`).
-- **GitHub Pages:** `.github/workflows/deploy.yml` can publish there instead. It only runs when started by hand from the Actions tab.
+- **GitHub Pages:** `.github/workflows/deploy.yml` can publish there instead, on a custom domain: the pages expect to sit at the root of their address, not under `/semiconductor4all/`. It only runs when started by hand from the Actions tab.
 - **Changing the address:** set `"url"` in `src/_data/site.json`. Canonical links, the sitemap, the feed, social previews and structured data all use it.
