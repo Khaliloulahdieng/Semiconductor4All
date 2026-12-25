@@ -1,0 +1,18 @@
+<header class="site-head">
+  <div class="wrap head-row">
+    <a class="brand" href="/" aria-label="{{ site.title }} home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="4" width="24" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v-3M16 4v-3M23 4v-3M9 31v-3M16 31v-3M23 31v-3M4 9h-3M4 16h-3M4 23h-3M31 9h-3M31 16h-3M31 23h-3" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="2.4" fill="var(--t-cmos)"/><circle cx="20" cy="13" r="2.4" fill="var(--t-phot)"/><circle cx="12" cy="20" r="2.4" fill="var(--t-rf)"/><circle cx="20" cy="20" r="2.4" fill="var(--t-pwr)"/></svg>
+      <span>Semiconductor<b>4all</b></span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      {%- set u = page.url %}
+      <a href="/technologies/" {% if u.startsWith('/technologies') %}aria-current="page"{% endif %}>Technologies</a>
+      <a href="/devices/" {% if u.startsWith('/devices') %}aria-current="page"{% endif %}>Devices</a>
+      <a href="/blog/" {% if u.startsWith('/blog') %}aria-current="page"{% endif %}>Articles</a>
+      <a href="/about/" {% if u.startsWith('/about') %}aria-current="page"{% endif %}>About</a>
+      <button class="theme-btn" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg>
+      </button>
+    </nav>
+  </div>
+</header>

@@ -1,0 +1,12 @@
+{#- expects `d` (a device page from collections.devices) -#}
+{%- set tk = technologies | findTech(d.data.tech) %}
+<a class="dcard t-{{ tk.color }}" href="{{ d.url }}">
+  <div class="dcard-art" aria-hidden="true">{{ d.data.thumb | safe }}</div>
+  <div class="dcard-body">
+    <span class="kicker">{{ tk.short }}</span>
+    <h3>{{ d.data.title }}</h3>
+    <p>{{ d.data.summary }}</p>
+    <ul class="tags">{% for s in d.data.specs %}<li>{{ s }}</li>{% endfor %}</ul>
+    <span class="dcard-cta">2 simulations: atomic physics · test bench →</span>
+  </div>
+</a>

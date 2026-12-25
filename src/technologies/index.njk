@@ -1,0 +1,24 @@
+---
+layout: layouts/base.njk
+permalink: /technologies/
+title: Technologies
+description: The four semiconductor technology families covered by Semiconductor4all.
+---
+<div class="wrap page">
+  <header class="page-head">
+    <span class="kicker">Step 1</span>
+    <h1>Choose a technology</h1>
+    <p class="lead">Each technology groups devices that share a process and a purpose. Open one to see its device cards.</p>
+  </header>
+  <div class="tgrid">
+    {%- for t in technologies %}
+    {%- set n = (collections.devices | byTech(t.id)).length %}
+    <a class="tcard t-{{ t.color }}" href="/technologies/{{ t.id }}/">
+      <span class="tcard-icon" aria-hidden="true">{% include "icons/" + t.id + ".njk" %}</span>
+      <h3>{{ t.name }}</h3>
+      <p>{{ t.blurb }}</p>
+      <span class="tcard-meta">{{ n }} live devices{% if t.planned.length %} · {{ t.planned.length }} coming soon{% endif %}</span>
+    </a>
+    {%- endfor %}
+  </div>
+</div>

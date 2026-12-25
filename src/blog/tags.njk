@@ -1,0 +1,18 @@
+---
+layout: layouts/base.njk
+pagination:
+  data: collections.tagList
+  size: 1
+  alias: tag
+  addAllPagesToCollections: true
+permalink: "/blog/tags/{{ tag | slug2 }}/"
+eleventyComputed:
+  title: "Articles tagged #{{ tag }}"
+---
+<div class="wrap page">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/blog/">Articles</a><span>/</span><span aria-current="page">#{{ tag }}</span></nav>
+  <header class="page-head"><h1>#{{ tag }}</h1></header>
+  <ul class="post-list">
+    {%- for p in collections.posts | byTag(tag) | reverse %}{% include "partials/post-item.njk" %}{% endfor %}
+  </ul>
+</div>

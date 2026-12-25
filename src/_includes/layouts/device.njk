@@ -1,0 +1,41 @@
+---
+layout: layouts/base.njk
+sim: true
+---
+{%- set tk = technologies | findTech(tech) %}
+{%- set related = collections.posts | byDevice(deviceId) %}
+<div class="wrap page">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/technologies/">Technologies</a><span>/</span><a href="/technologies/{{ tk.id }}/">{{ tk.name }}</a><span>/</span><span aria-current="page">{{ title }}</span></nav>
+  <header class="page-head t-{{ tk.color }}">
+    <span class="kicker">{{ tk.name }}</span>
+    <h1>{{ title }}</h1>
+    <p class="lead">{{ summary }}</p>
+    <ul class="tags">{% for s in specs %}<li>{{ s }}</li>{% endfor %}</ul>
+  </header>
+
+  <div class="sim-tabs" role="tablist" aria-label="Simulations">
+    <button role="tab" id="tab-atomic" aria-controls="panel-atomic" aria-selected="true" data-tab="atomic">
+      <b>1 · Atomic physics</b><span>Atoms, carriers and energy bands</span>
+    </button>
+    <button role="tab" id="tab-bench" aria-controls="panel-bench" aria-selected="false" data-tab="bench" tabindex="-1">
+      <b>2 · How it works</b><span>Test bench with probe points</span>
+    </button>
+  </div>
+  <section class="sim-panel" id="panel-atomic" role="tabpanel" aria-labelledby="tab-atomic">
+    <div class="sim" data-sim="{{ deviceId }}" data-view="atomic" data-share data-lazy><p class="sim-loading">Loading simulation…</p></div>
+  </section>
+  <section class="sim-panel" id="panel-bench" role="tabpanel" aria-labelledby="tab-bench" hidden>
+    <div class="sim" data-sim="{{ deviceId }}" data-view="bench" data-share data-lazy><p class="sim-loading">Loading simulation…</p></div>
+  </section>
+
+  <article class="prose device-notes">
+    {{ content | safe }}
+  </article>
+
+  {%- if related.length %}
+  <section class="related">
+    <h2 class="sec-h">Articles about this device</h2>
+    <ul class="post-list">{% for p in related | reverse %}{% include "partials/post-item.njk" %}{% endfor %}</ul>
+  </section>
+  {%- endif %}
+</div>
