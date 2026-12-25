@@ -6,12 +6,31 @@ import { map, linspace } from "../lib/plot.js";
 const N0 = { Vt: 0.35, n: 1.35, beta: 2e-4, Ut: Ut300, dibl: 0.06, lambda: 0.1, theta: 1.0 };
 const P0 = { ...N0, beta: 0.9e-4 };
 const nfet = (W, VGS, VDS, dvt = 0) => (VDS >= 0 ? ekvId(VGS, VDS, { ...N0, beta: N0.beta * W, Vt: N0.Vt + dvt }) : -ekvId(VGS - VDS, -VDS, { ...N0, beta: N0.beta * W, Vt: N0.Vt + dvt }));
-const pfet = (W, VSG, VSD) => (VSD >= 0 ? ekvId(VSG, VSD, { ...P0, beta: P0.beta * W }) : 0);
 function bisect(fn, lo, hi, iters = 32) { for (let k = 0; k < iters; k++) { const m = (lo + hi) / 2; if (fn(m) > 0) hi = m; else lo = m; } return (lo + hi) / 2; }
+// root of a function that increases with v on [lo, hi]: bracketed inverse-quadratic steps (Chandrupatla), to `tol` volts
+// A good guess `near` is tried first as a ±1 mV bracket.
+function root(fn, lo, hi, near = NaN, tol = 1e-7) {
+  const nl = near - 1e-3, nh = near + 1e-3;
+  if (nl > lo && nh < hi) { if (fn(nl) >= 0) hi = nl; else if (fn(nh) <= 0) lo = nh; else { lo = nl; hi = nh; } }
+  let a = hi, b = lo, fa = fn(a), fb = fn(b), c = a, fc = fa, t = 0.5;
+  if (fb >= 0) return lo;
+  if (fa <= 0) return hi;
+  for (let k = 0; k < 60; k++) {
+    const x = a + t * (b - a), fx = fn(x);
+    if (fx > 0 === fa > 0) { c = a; fc = fa; } else { c = b; fc = fb; b = a; fb = fa; }
+    a = x; fa = fx;
+    const w = Math.abs(b - a);
+    if (fx === 0 || w < tol) break;
+    const xi = (a - b) / (c - b), phi = (fa - fb) / (fc - fb), tl = tol / (2 * w);
+    t = phi * phi < xi && (1 - phi) * (1 - phi) < 1 - xi ? (fa / (fb - fa)) * (fc / (fb - fc)) + ((c - a) / (b - a)) * (fa / (fc - fa)) * (fb / (fc - fb)) : 0.5;
+    t = Math.min(1 - tl, Math.max(tl, t));
+  }
+  return Math.abs(fa) < Math.abs(fb) ? a : b;
+}
 // one half-cell: output node voltage for input Vin, with the pass-gate to a bit line at Vbl (null = word line off)
-function half(Vin, c, Vbl, dvt = 0) {
-  const VDD = c.VDD, WL = c.WL * VDD;
-  return bisect((V) => nfet(c.CR, Vin, V, dvt) - pfet(c.PR, VDD - Vin, VDD - V) + (Vbl === null ? 0 : nfet(1, WL - Math.min(V, Vbl), Math.abs(V - Vbl)) * Math.sign(V - Vbl)), 0, VDD);
+function half(Vin, c, Vbl, dvt = 0, near = NaN) {
+  const VDD = c.VDD, WL = c.WL * VDD, pd = { ...N0, beta: N0.beta * c.CR, Vt: N0.Vt + dvt }, pu = { ...P0, beta: P0.beta * c.PR };
+  return root((V) => ekvId(Vin, V, pd) - ekvId(VDD - Vin, VDD - V, pu) + (Vbl === null ? 0 : V >= Vbl ? ekvId(WL - Vbl, V - Vbl, N0) : -ekvId(WL - V, Vbl - V, N0)), 0, VDD, near);
 }
 // butterfly curves and static noise margin (largest square in the smaller lobe, Seevinck)
 function butterfly(c, read) {
@@ -35,7 +54,11 @@ function butterfly(c, read) {
 // full cell with both bit lines; returns final Q, QB starting from the stored state
 function settle(c, Vbl, Vblb, Qstart, loops = 30, init = null) {
   let Q = init ? init.Q : Qstart ? c.VDD : 0, QB = init ? init.QB : Qstart ? 0 : c.VDD;
-  for (let k = 0; k < loops; k++) { Q = half(QB, { ...c }, c.WL > 0.05 ? Vbl : null, 0); QB = half(Q, c, c.WL > 0.05 ? Vblb : null, c.dvt); }
+  for (let k = 0; k < loops; k++) {
+    const Q0 = Q, QB0 = QB;
+    Q = half(QB, c, c.WL > 0.05 ? Vbl : null, 0, Q0); QB = half(Q, c, c.WL > 0.05 ? Vblb : null, c.dvt, QB0);
+    if (Math.abs(Q - Q0) + Math.abs(QB - QB0) < 1e-6) break;
+  }
   return { Q, QB };
 }
 function writeMargin(c) { // highest BL voltage that still flips a stored '1' (BLB held at V_DD)
@@ -44,10 +67,10 @@ function writeMargin(c) { // highest BL voltage that still flips a stored '1' (B
 
 // ---------- atomic ----------
 const TOX = 1.6;
-function gateCut(VG) {
-  const g = buildGrid([{ mat: "SiO2", t: TOX, dx: 0.25 }, { mat: "Si", t: 60, N: -8e17, dx: 0.5 }]);
+function gateCut(VG, Vs = 0) { // Vs: potential of the channel's electron source (the lower of its two nodes); the p-well is at 0 V
+  const g = buildGrid([{ mat: "SiO2", t: TOX, dx: 0.25 }, { mat: "Si", t: 60, N: -2.2e18, dx: 0.5, phin: Vs }]); // doping gives V_t ≈ 0.35 V, as in the EKV model
   const s = solvePoisson(g, { left: { type: "gate", V: VG, wf: 4.05 }, right: { type: "ohmic", V: 0 } });
-  let ns = 0; for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOX) ns += s.n[i] * (g.x[i] - g.x[i - 1]) * 1e-7;
+  let ns = 0; for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOX + 1e-6) ns += ((s.n[i] + s.n[i - 1]) / 2) * (g.x[i] - g.x[i - 1]) * 1e-7;
   return { g, s, ns, EcS: interp(s.x, s.Ec, TOX + 0.5) };
 }
 // surface conduction band along BL | PG | Q | PD | GND (natural-length barriers between n+ nodes)
@@ -68,7 +91,7 @@ function chain(nodes, gates, lam = 7) {
   const E = Ec.map((e, i) => { const a = Math.max(0, i - 1), b = Math.min(Ec.length - 1, i + 1); return ((Ec[b] - Ec[a]) / (x[b] - x[a])) * 1e7; });
   return { x: A(x), Ec: A(Ec), Ev: A(Ec.map((e) => e - m.Eg)), EFn: A(EF), EFp: A(EF), n: A(n), p: A(p), E: A(E), Nabs: A(x.map(() => 1e18)) };
 }
-const cellOf = (st) => ({ VDD: st.VDD, CR: 2, PR: 1, WL: st.WL / st.VDD, dvt: 0 });
+const cellOf = (st) => ({ VDD: st.VDD, CR: 2, PR: 0.8, WL: st.WL / st.VDD, dvt: 0 });
 
 const atomic = {
   intro: "Cross-section along the active area of one half of the cell: bit line contact → pass-gate (gate = word line) → storage node Q → pull-down (gate = the other node, QB) → ground. The bit is the voltage on Q. Reading opens the pass-gate and lets the bit line discharge through Q; that small current briefly lifts Q (read disturb). Not to scale.",
@@ -88,9 +111,9 @@ const atomic = {
   solve(st) {
     const c = cellOf(st);
     const Qs = st.WL > 0.05 ? settle(c, st.BL, st.VDD, +st.bit) : { Q: st.bit ? st.VDD : 0, QB: st.bit ? 0 : st.VDD };
-    const pg = gateCut(st.WL - Math.min(Qs.Q, st.BL)), pd = gateCut(Qs.QB);
+    const pg = gateCut(st.WL, Math.min(Qs.Q, st.BL)), pd = gateCut(Qs.QB);
     const Ipg = st.WL > 0.05 ? nfet(1, st.WL - Math.min(Qs.Q, st.BL), Math.abs(st.BL - Qs.Q)) : 0;
-    const lat = chain([st.BL, Qs.Q, 0], [gateCut(st.WL).EcS, pd.EcS]);
+    const lat = chain([st.BL, Qs.Q, 0], [pg.EcS, pd.EcS]);
     return { ...Qs, pg, pd, Ipg, lat };
   },
   scene(S, st) {
@@ -118,14 +141,14 @@ const atomic = {
   },
   bands(S, st, cut) {
     if (cut === "lat") return { ...S.lat, regions: [{ x0: 0, x1: 30, label: "BL" }, { x0: 30, x1: 52, label: "PG" }, { x0: 52, x1: 82, label: "Q" }, { x0: 82, x1: 104, label: "PD" }, { x0: 104, x1: 134, label: "GND" }], xlabel: "position along the active area (nm, schematic)" };
-    const { g, s } = gateCut(st.WL);
+    const { g, s } = S.pg;
     return { x: s.x, Ec: s.Ec, Ev: s.Ev, EFn: s.EFn, EFp: s.EFp, n: s.n, p: s.p, E: s.E, Nabs: map(g.N, Math.abs), regions: [{ x0: 0, x1: TOX, label: "" }, { x0: TOX, x1: TOX + 60, label: "p-well" }], xlabel: "depth (nm)", clip: [-3, 3] };
   },
   readouts(S, st) {
     const flipped = (st.bit ? S.Q < st.VDD / 2 : S.Q > st.VDD / 2);
     return [["Q", S.Q.toFixed(3) + " V"], ["QB", S.QB.toFixed(3) + " V"], ["Pass-gate current", fSI(Math.abs(S.Ipg), "A")], ["Cell state", flipped ? "flipped (written)" : "holds its bit", flipped ? "warn" : "good"]];
   },
-  foot: "Node voltages from DC solutions of the six EKV transistors (pull-down 2× and pull-up 1× the pass-gate width). Vertical cut: 1D Poisson under a gate on an 8×10¹⁷ p-well. Surface cut: n⁺ node levels joined by natural-length barriers whose heights come from the Poisson surface potential. Illustrative values.",
+  foot: "Node voltages from DC solutions of the six EKV transistors (pull-down 2× and pull-up 0.8× the pass-gate width). Vertical cut: 1D Poisson under a gate on a 2.2×10¹⁸ p-well at 0 V, electron quasi-Fermi level of the lower node. Surface cut: n⁺ node levels joined by natural-length barriers whose heights come from the Poisson surface potential. Illustrative values.",
 };
 
 // ---------- bench ----------
@@ -155,8 +178,8 @@ const bench = {
   ],
   presets: [
     { label: "Balanced cell, 0.8 V", set: { VDD: 0.8, CR: 2, PR: 0.8, WL: 1, dvt: 0 } },
-    { label: "Weak pull-down (CR 1): read upset", set: { CR: 1, PR: 0.8 } },
-    { label: "Strong pull-up: hard to write", set: { PR: 2, CR: 2 } },
+    { label: "Weak pull-down (CR 1): less read margin", set: { CR: 1, PR: 0.8 } },
+    { label: "Strong pull-up: harder to write", set: { PR: 2, CR: 2 } },
     { label: "Low voltage 0.45 V + mismatch", set: { VDD: 0.45, dvt: 0.08 } },
     { label: "Word-line underdrive 85 %", set: { WL: 0.85 } },
   ],
@@ -193,7 +216,7 @@ const bench = {
     const c = { VDD: st.VDD, CR: st.CR, PR: st.PR, WL: st.WL, dvt: st.dvt };
     const R = { hold: butterfly(c, false), read: butterfly(c, true), tr: readTransient(c) };
     R.wm = writeMargin(c);
-    R.trip = bisect((v) => v - half(v, c, null, 0), 0, st.VDD);
+    R.trip = bisect((v) => v - half(v, c, st.VDD, st.dvt), 0, st.VDD); // QB side as loaded during the read (WL on, BLB high)
     R.vbl = linspace(0, st.VDD, 31);
     R.qw = map(R.vbl, (v) => settle(c, v, st.VDD, 1).Q);
     R.vdd = linspace(0.4, 1.1, 8);
@@ -202,6 +225,7 @@ const bench = {
     R.mw = map(R.vdd, (v) => writeMargin({ ...c, VDD: v }) * 1000);
     const ok = R.vdd.findIndex((v, i) => Math.min(R.mr[i], R.mw[i]) >= 100 * v);
     R.vmin = ok < 0 ? NaN : R.vdd[ok];
+    R.vminText = isNaN(R.vmin) ? "> 1.1 V" : (ok === 0 ? "≤ " : "") + R.vmin.toFixed(2) + " V";
     return R;
   },
   render(R, api) {
@@ -210,7 +234,7 @@ const bench = {
     const flipped = Math.max(...T.q) > st.VDD / 2;
     api.status([["Hold SNM", (R.hold.snm * 1000).toFixed(0) + " mV", ""], ["Read SNM", (R.read.snm * 1000).toFixed(0) + " mV", R.read.snm < 0.1 * st.VDD ? "warn" : "good"],
       ["Write margin", (R.wm * 1000).toFixed(0) + " mV", R.wm < 0.1 * st.VDD ? "warn" : "good"], ["Read time to 100 mV", isNaN(T.tsense) ? "> 860 ps" : (T.tsense * 1e12).toFixed(0) + " ps", ""],
-      ["Read", flipped ? "destructive: cell flipped" : "safe", flipped ? "warn" : "good"], ["V_min estimate", isNaN(R.vmin) ? "> 1.1 V" : R.vmin.toFixed(2) + " V", ""]]);
+      ["Read", flipped ? "destructive: cell flipped" : "safe", flipped ? "warn" : "good"], ["V_min estimate", R.vminText, ""]]);
     api.q(".qtxt").textContent = `Q ${T.q[cur].toFixed(2)}`; api.q(".qbtxt").textContent = `QB ${T.qb[cur].toFixed(2)}`;
     api.plot("tp1", { xmin: 0, xmax: T.t[n - 1], ymin: -0.05, ymax: st.VDD * 1.25, xlabel: "time (ps)", ylabel: "V (V)", legend: true, series: [{ x: T.t, y: T.wl, color: C.ph, w: 1.6, label: "WL" }, { x: T.t, y: T.blb, color: C.muted, w: 1.4, dash: [4, 3], label: "BLB" }, { x: T.t, y: T.bl, color: C.rf, w: 2.2, label: "BL" }], hlines: [{ y: st.VDD - 0.1, color: C.ok, dash: [2, 3], label: "sense" }], cursor: T.t[cur] });
     api.ro("tp1", [["BL at cursor", T.bl[cur].toFixed(3) + " V"], ["Read current", fSI(nfet(1, st.WL * st.VDD - T.q[n - 1], T.bl[n - 1] - T.q[n - 1]), "A")], ["t_sense", isNaN(T.tsense) ? "—" : (T.tsense * 1e12).toFixed(0) + " ps"]]);
@@ -226,7 +250,7 @@ const bench = {
     api.plot("tp4", { xmin: 0, xmax: st.VDD, ymin: 0, ymax: st.VDD, xlabel: "V_BL (V)", ylabel: "final Q (V)", series: [{ x: R.vbl, y: R.qw, color: C.rf, w: 2.2 }], vlines: [{ x: R.wm, color: C.ok, dash: [3, 3], label: "write trip" }] });
     api.ro("tp4", [["Write margin", (R.wm * 1000).toFixed(0) + " mV", R.wm < 0.1 * st.VDD ? "warn" : "good"], ["PU/PG", st.PR.toFixed(2)]]);
     api.plot("a1", { xmin: 0.4, xmax: 1.1, ymin: 0, xlabel: "V_DD (V)", ylabel: "margin (mV)", legend: true, series: [{ x: R.vdd, y: R.mh, color: C.muted, w: 1.6, label: "hold SNM" }, { x: R.vdd, y: R.mr, color: C.ph, w: 2, label: "read SNM" }, { x: R.vdd, y: R.mw, color: C.rf, w: 2, label: "write margin" }, { x: R.vdd, y: map(R.vdd, (v) => 100 * v), color: C.bad, w: 1, dash: [3, 3], label: "10 % V_DD" }], vlines: [{ x: st.VDD, color: C.ink, dash: [2, 3] }] });
-    api.ro("a1", [["V_min", isNaN(R.vmin) ? "> 1.1 V" : R.vmin.toFixed(2) + " V"]]);
+    api.ro("a1", [["V_min", R.vminText]]);
   },
 };
 
