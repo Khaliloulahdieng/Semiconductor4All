@@ -13,7 +13,7 @@ thumb: '<svg viewBox="0 0 160 80"><path d="M6 30h22M132 30h22" stroke="var(--rf)
 Every phone has an antenna switch that connects the antenna to one of many transmit and receive paths. It must pass up to a few watts with a fraction of a dB of loss when **ON**, block it with 30–40 dB of isolation when **OFF**, and add almost no harmonics. RF-SOI does this with plain nMOS transistors:
 
 - The **buried oxide** removes junction capacitance to the substrate, so the OFF transistor is a small, linear capacitor.
-- **Stacking** N transistors in series splits a 20–30 V peak swing into a few volts per device.
+- **Stacking** N transistors in series splits a peak swing of 20 V or more into a few volts per device.
 - A **high-resistivity handle** with a **trap-rich layer** under the BOX keeps the substrate from conducting. Without it, fixed charge in the oxide pulls in a thin electron layer (parasitic surface conduction). The RF signal modulates that layer, which causes loss and second-harmonic distortion.
 
 ## Key equations
@@ -24,3 +24,10 @@ Every phone has an antenna switch that connects the antenna to one of many trans
 
 - **Atomic physics:** without trap-rich, an electron layer sits under the BOX and changes with the RF swing. Tick trap-rich and it is gone.
 - **Bench:** isolate 35 dBm with 4 FETs and the first transistor exceeds its breakdown; raise N until the stack survives. Then compare H2 with and without trap-rich.
+
+## Sources
+
+- B. Kazemi Esfeh et al., [RF SOI CMOS technology on 1st and 2nd generation trap-rich high resistivity SOI wafers](https://dial.uclouvain.be/pr/boreal/object/boreal%3A187199/datastream/PDF_01/view), Solid-State Electronics 128, 121 (2017): harmonics 24 to 35 dB lower with a trap-rich layer; effective resistivity of 200 Ω·cm for plain HR-SOI against more than 2 kΩ·cm.
+- A. Tombak (RFMD), [Silicon-on-insulator switches for cellular and WLAN front-end applications](https://dtsheet.com/doc/1327523/silicon-on-insulator--soi--switches-for-cellular-and): 0.45 dB loss, about 30 dB isolation, and harmonics of −58 and −47 dBm at 37 dBm in a real switch. Its older 0.18 µm process has R_on·C_off = 250 fs.
+- W. Cai et al., [SOI RF switch for wireless sensor network](https://arxiv.org/pdf/1701.01763): commercial switches stack at least twelve FETs.
+- ITU-R, [Recommendation M.2071-1](https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.2071-1-201702-S!!PDF-E.pdf): mobile spurious limits of −36 dBm below 1 GHz and −30 dBm above.
