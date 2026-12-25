@@ -1,18 +1,19 @@
 // SiGe heterojunction bipolar transistor (npn, graded-Ge base), BiCMOS RF class.
-import { buildGrid, solvePoisson, depletedSpans, interp, visDensity, fSI, f, Ut300 } from "../lib/physics.js";
+import { buildGrid, solvePoisson, depletedSpans, interp, visDensity, fSI, f, Ut300, MAT, q, eps0 } from "../lib/physics.js";
 import { map, linspace, logspace } from "../lib/plot.js";
 
 const PI = Math.PI, Ut = Ut300;
 const DEG = 0.74; // band-gap reduction per unit Ge fraction (eV), mostly in the valence band
 
 // ---------- compact model ----------
-const WB = 20e-7, DN = 4.5, VSAT = 1e7, WC = 120e-7;   // cm, cm²/s, cm/s, cm
+const WB = 20e-7, DN = 4.5, VSAT = 1e7, NC = 6e17, AE = 1e-8;   // cm, cm²/s, cm/s, cm⁻³ (implanted collector), cm²
+const GE0 = 0.3; // trapezoidal profile: the emitter edge of the base has 30 % of the peak Ge
 function params(st) {
-  const x = st.ge / 100, dEg = DEG * x, eta = dEg / Ut, dEg0 = DEG * 0.3 * x; // trapezoid: 30 % of the peak at the emitter edge
+  const x = st.ge / 100, dEg = DEG * (1 - GE0) * x, eta = dEg / Ut, dEg0 = DEG * GE0 * x; // grading across the base, and offset at the emitter edge
   const gradeGain = eta > 1e-3 ? eta / (1 - Math.exp(-eta)) : 1;
   const gamma = Math.exp(dEg0 / Ut) * gradeGain; // I_S enhancement over a Si base
   const tauB = eta > 1e-3 ? (WB * WB / DN) * (1 / eta) * (1 - (1 - Math.exp(-eta)) / eta) : WB * WB / (2 * DN);
-  return { x, dEg, gamma, tauB, Is: 2e-18 * gamma, beta0: 100 * Math.pow(gamma, 0.6), /* part of the gain is traded for base doping */ VA: 15 + 400 * x, IKF: 12e-3, Ise: 3e-15, re: 3, rb: 45, rc: 20 };
+  return { x, dEg, gamma, tauB, Is: 2e-18 * gamma, beta0: 25 * gamma, /* I_B does not depend on the Ge: a Si base doped 4e19 would give only β ≈ 25 */ VA: 15 + 400 * x, IKF: 12e-3, Ise: 3e-15, re: 3, rb: 20, rc: 20 };
 }
 // solve the internal junction voltage including emitter and base series resistance
 function bjt(VBE, VCE, p) {
@@ -29,12 +30,13 @@ function bjt(VBE, VCE, p) {
 }
 function speed(Ic, VCE, VBE, p) {
   const VCB = Math.max(VCE - VBE, -0.3);
-  const Ik = 8e-3 * (1 + Math.max(VCB, 0) / 1.2);
-  const tauF = (0.25e-12 + p.tauB + WC / (2 * VSAT)) * (1 + Math.pow(Ic / Ik, 2));
+  const Ik = q * VSAT * NC * AE * (1 + Math.max(VCB, 0) / 1.2);
+  const WC = Math.sqrt((2 * MAT.Si.eps * eps0 * (VCB + 1)) / (q * NC)); // base–collector depletion, V_bi ≈ 1 V
+  const tauF = (0.05e-12 + p.tauB + WC / (2 * VSAT)) * (1 + Math.pow(Ic / Ik, 2));
   const Cje = 12e-15, Cbc = 6e-15 / Math.pow(1 + Math.max(VCB, -0.3) / 0.6, 0.33);
   const tot = tauF + ((Cje + Cbc) * Ut) / Math.max(Ic, 1e-12) + (p.re + p.rc) * Cbc;
   const fT = 1 / (2 * PI * tot);
-  return { fT, fmax: Math.sqrt(fT / (8 * PI * p.rb * Cbc)), tauF, Cbc, Ik };
+  return { fT, fmax: Math.sqrt(fT / (8 * PI * p.rb * Cbc)), tauF, Cbc, Ik, WC };
 }
 
 // ---------- atomic: vertical cut emitter → base → collector ----------
@@ -44,8 +46,8 @@ function vertical(VBE, VCE, ge) {
   const g = buildGrid([
     { mat: "Si", t: LE, N: 1e20, dx: 2, phin: 0, phip: VBE },
     { mat: "Si", t: LEB, N: 2e18, dx: 0.5, phin: 0, phip: VBE },
-    { mat: "Si", t: LBASE, N: -4e19, dx: 0.3, phin: 0, phip: VBE, mods: (z) => ({ Eg: 1.12 - DEG * x * (0.3 + 0.7 * z / LBASE) }) },
-    { mat: "Si", t: LC, N: 1e17, dx: 1.5, phin: VCE, phip: VBE },
+    { mat: "Si", t: LBASE, N: -4e19, dx: 0.3, phin: 0, phip: VBE, mods: (z) => ({ Eg: 1.12 - DEG * x * (GE0 + (1 - GE0) * z / LBASE) }) },
+    { mat: "Si", t: LC, N: NC, dx: 1.5, phin: VCE, phip: VBE },
     { mat: "Si", t: LSC, N: 1e20, dx: 5, phin: VCE, phip: VBE },
   ]);
   return { g, s: solvePoisson(g, { left: { type: "ohmic", V: 0 }, right: { type: "ohmic", V: VCE } }) };
@@ -127,7 +129,7 @@ const atomic = {
     return [["I_C (1 µm² emitter)", fSI(S.op.Ic, "A")], ["β = I_C/I_B", (S.op.Ic / Math.max(S.op.Ib, 1e-30)).toFixed(0)], ["Base ΔE_g grading", (S.p.dEg * 1000).toFixed(0) + " meV"],
       ["Base transit τ_B", (S.p.tauB * 1e12).toFixed(2) + " ps"], ["f_T", (sp.fT / 1e9).toFixed(0) + " GHz"]];
   },
-  foot: "1D Poisson along the emitter axis: n⁺ emitter | 2×10¹⁸ spacer | 20 nm p⁺ base (4×10¹⁹) with Ge graded 0.3→1 × peak (E_g reduced by 0.74 eV per unit Ge fraction) | 10¹⁷ collector | n⁺ subcollector. Electron quasi-Fermi level of the emitter through the base, hole quasi-Fermi level at V_BE. Illustrative values.",
+  foot: "1D Poisson along the emitter axis: n⁺ emitter | 2×10¹⁸ spacer | 20 nm p⁺ base (4×10¹⁹) with Ge graded 0.3→1 × peak (E_g reduced by 0.74 eV per unit Ge fraction) | 6×10¹⁷ collector | n⁺ subcollector. Electron quasi-Fermi level of the emitter through the base, hole quasi-Fermi level at V_BE. Illustrative values.",
 };
 
 // ---------- bench ----------
@@ -140,8 +142,8 @@ const bench = {
     { label: "Base material", color: "dc", items: [{ id: "ge", label: "Peak Ge content", min: 0, max: 30, step: 1, value: 25, fmt: (v) => v + " %" }] },
   ],
   presets: [
-    { label: "Peak f_T bias", set: { VBE: 0.88, VCE: 1.5, ge: 25 } },
-    { label: "Same bias, plain Si BJT", set: { VBE: 0.88, VCE: 1.5, ge: 0 } },
+    { label: "Peak f_T bias", set: { VBE: 0.84, VCE: 1.5, ge: 25 } },
+    { label: "Same bias, plain Si BJT", set: { VBE: 0.84, VCE: 1.5, ge: 0 } },
     { label: "Kirk effect: high current", set: { VBE: 0.96, VCE: 1.0, ge: 25 } },
     { label: "Low-current LNA bias", set: { VBE: 0.78, VCE: 1.5, ge: 25 } },
   ],
@@ -165,12 +167,12 @@ const bench = {
   sections: [{ k: "tp", t: "Test points", n: "DC first, then high frequency." }, { k: "ana", t: "Why SiGe", n: "The germanium grading is a design knob for speed and gain." }],
   cards: [
     { id: "tp1", tp: 1, s: "tp", d: "ph", dn: "DC", t: "Gummel plot: I_C and I_B vs V_BE", x: "Log scale. I_C rises one decade per ~60 mV (ideal exponential); I_B runs parallel, β below. Dashed: same transistor with a plain Si base.", eq: "I<sub>C</sub> = I<sub>S</sub>·e<sup>V<sub>BE</sub>/U<sub>T</sub></sup>,&nbsp; I<sub>S,SiGe</sub>/I<sub>S,Si</sub> = e<sup>ΔE<sub>g0</sub>/kT</sup>·η/(1−e<sup>−η</sup>),&nbsp; η = ΔE<sub>g,grade</sub>/kT", h: "tall" },
-    { id: "tp2", tp: 2, s: "tp", d: "rf", dn: "output", t: "Collector: I_C vs V_CE", x: "Output curves at fixed V_BE steps. The slope in the active region gives the Early voltage; below ~0.3 V the device saturates. High-speed HBTs break down early (BV_CEO).", eq: "I<sub>C</sub> = I<sub>S</sub>e<sup>V<sub>BE</sub>/U<sub>T</sub></sup>(1 + V<sub>CE</sub>/V<sub>A</sub>),&nbsp; V<sub>A</sub> grows with Ge grading", h: "tall" },
-    { id: "tp3", tp: 3, s: "tp", d: "ok", dn: "gain", t: "Current gain β vs I_C", x: "β = I_C/I_B: low at small currents (recombination in the junction), flat in the middle, falling at high injection.", eq: "β = I<sub>C</sub>/I<sub>B</sub>,&nbsp; I<sub>B</sub> = I<sub>C0</sub>/β<sub>0</sub> + I<sub>SE</sub>e<sup>V<sub>BE</sub>/2U<sub>T</sub></sup>" },
+    { id: "tp2", tp: 2, s: "tp", d: "rf", dn: "output", t: "Collector: I_C vs V_CE", x: "Output curves at fixed V_BE steps. The slope in the active region gives the Early voltage; below ~0.3 V the device saturates. High-speed HBTs break down early (BV_CEO, open base); breakdown itself is not modelled.", eq: "I<sub>C</sub> = I<sub>S</sub>e<sup>V<sub>BE</sub>/U<sub>T</sub></sup>(1 + V<sub>CE</sub>/V<sub>A</sub>),&nbsp; V<sub>A</sub> grows with Ge grading", h: "tall" },
+    { id: "tp3", tp: 3, s: "tp", d: "ok", dn: "gain", t: "Current gain β vs I_C", x: "β = I_C/I_B: germanium raises I_C but not I_B, so β grows by the same factor as I_S. Low at small currents (recombination in the junction), flat in the middle, falling at high injection.", eq: "β = I<sub>C</sub>/I<sub>B</sub>,&nbsp; I<sub>B</sub> = I<sub>C0</sub>/β<sub>0</sub> (independent of the Ge) + I<sub>SE</sub>e<sup>V<sub>BE</sub>/2U<sub>T</sub></sup>" },
     { id: "tp4", tp: 4, s: "tp", d: "opt", dn: "RF", t: "VNA: f_T and f_max vs I_C", x: "f_T rises with current (junction capacitances charge faster), peaks, then drops when the Kirk effect pushes the base into the collector.", eq: "1/(2πf<sub>T</sub>) = τ<sub>F</sub> + (C<sub>je</sub>+C<sub>bc</sub>)U<sub>T</sub>/I<sub>C</sub> + (r<sub>e</sub>+r<sub>c</sub>)C<sub>bc</sub><br>f<sub>max</sub> = <span class=\"rt\">√</span><span class=\"rad\">f<sub>T</sub>/(8πr<sub>b</sub>C<sub>bc</sub>)</span>", h: "tall" },
     { id: "a1", chip: "τ_B(Ge)", s: "ana", d: "an", dn: "grading", t: "Base transit time vs Ge grading", x: "A linearly graded band gap creates a drift field in the base. Electrons cross it several times faster than by diffusion alone.", eq: "τ<sub>B</sub> = (W<sub>B</sub>²/D<sub>n</sub>)·(1/η)[1 − (1 − e<sup>−η</sup>)/η] → W<sub>B</sub>²/(2D<sub>n</sub>) when η → 0" },
   ],
-  foot: "Model: Gummel–Poon-style DC with high-injection knee (I_KF = 12 mA), emitter/base series resistance (3 Ω / 45 Ω), Early voltage 15 + 400·x_Ge V; base 20 nm, D_n = 4.5 cm²/s, collector transit W_C/2v_sat, Kirk current 8 mA·(1 + V_CB/1.2 V), C_je = 12 fF, C_bc = 6 fF at 0 V; emitter area 1 µm². Illustrative values.",
+  foot: "Model: Gummel–Poon-style DC with high-injection knee (I_KF = 12 mA), emitter/base series resistance (3 Ω / 20 Ω), Early voltage 15 + 400·x_Ge V (empirical); base 20 nm, D_n = 4.5 cm²/s, Ge graded from 0.3 to 1 × peak, density-of-states changes ignored; β = 25 for a silicon base; collector 6×10¹⁷ cm⁻³ with transit time W_C/2v_sat over its depletion width, Kirk current qv_satN_CA_E·(1 + V_CB/1.2 V) = 9.6 mA at V_CB = 0, C_je = 12 fF, C_bc = 6 fF at 0 V; emitter area 1 µm². Illustrative values.",
   sim(st) {
     const p = params(st), pSi = params({ ...st, ge: 0 });
     const R = { p };
@@ -190,7 +192,7 @@ const bench = {
     R.beta = map(R.ic, (Ic) => { const o = bjt(vbeFor(Ic), st.VCE, p); return o.Ic / o.Ib; });
     R.ges = linspace(0, 30, 61);
     R.tauB = map(R.ges, (x) => params({ ...st, ge: x }).tauB * 1e12);
-    R.fTpk = map(R.ges, (x) => { const q = params({ ...st, ge: x }); let best = 0; for (const Ic of [2e-3, 4e-3, 6e-3, 8e-3, 1e-2]) best = Math.max(best, speed(Ic, st.VCE, 0.9, q).fT); return best / 1e9; });
+    R.fTpk = map(R.ges, (x) => { const q = params({ ...st, ge: x }); let best = 0; for (const Ic of [2e-3, 3e-3, 4e-3, 5e-3, 6e-3, 8e-3, 1e-2]) best = Math.max(best, speed(Ic, st.VCE, 0.9, q).fT); return best / 1e9; });
     return R;
   },
   render(R, api) {
@@ -208,8 +210,8 @@ const bench = {
     api.eqv("tp1", `I_S gain from Ge = ×${p.gamma.toFixed(1)} → I_C(${st.VBE.toFixed(3)} V) = ${fSI(op.Ic, "A")}`);
     api.ro("tp1", [["I_C", fSI(op.Ic, "A")], ["I_B", fSI(op.Ib, "A")], ["Internal V_BE", op.vbe.toFixed(3) + " V"]]);
     api.plot("tp2", { xmin: 0, xmax: 3, ymin: 0, xlabel: "V_CE (V)", ylabel: "I_C (mA)", series: [...R.fam.map((y) => ({ x: R.vce, y: map(y, (v) => v * 1e3), color: C.muted, w: 1 })), { x: R.vce, y: map(R.cur, (v) => v * 1e3), color: C.rf, w: 2.2 }],
-      vlines: [{ x: 1.8, color: C.bad, dash: [3, 3], label: "BV_CEO ≈ 1.8 V" }], points: [{ x: st.VCE, y: op.Ic * 1e3, color: C.ink }] });
-    api.ro("tp2", [["V_A", p.VA.toFixed(0) + " V"], ["r_out", fSI((p.VA + st.VCE) / Math.max(op.Ic, 1e-12), "Ω")], ["g_m", fSI(op.Ic / Ut, "S")]]);
+      vlines: [{ x: 1.7, color: C.bad, dash: [3, 3], label: "BV_CEO ≈ 1.7 V" }], points: [{ x: st.VCE, y: op.Ic * 1e3, color: C.ink }] });
+    api.ro("tp2", [["V_A", p.VA.toFixed(0) + " V"], ["r_out", fSI((p.VA + st.VCE) / Math.max(op.Ic, 1e-12), "Ω")], ["g_m (at the terminals)", fSI((bjt(st.VBE + 5e-4, st.VCE, p).Ic - bjt(st.VBE - 5e-4, st.VCE, p).Ic) / 1e-3, "S")]]);
     api.plot("tp3", { xlog: true, xmin: 1e-6, xmax: 0.025, ymin: 0, xlabel: "I_C (A)", ylabel: "β", series: [{ x: R.ic, y: R.beta, color: C.ok, w: 2.2 }], points: [{ x: Math.max(op.Ic, 1e-6), y: beta, color: C.ink }] });
     api.ro("tp3", [["β now", beta.toFixed(0)], ["β peak", Math.max(...R.beta).toFixed(0)]]);
     api.plot("tp4", { xlog: true, xmin: 1e-6, xmax: 0.025, ymin: 0, xlabel: "I_C (A)", ylabel: "f (GHz)", legend: true,
