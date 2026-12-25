@@ -77,3 +77,15 @@ test("atomic view: well doping gives the bench's V_t, and electrons leave the gr
   assert.ok(z.nch.vx > 0, "nMOS: electrons from GND (left) to the output (right)");
   assert.ok(z.pch.vx < 0, "pMOS: holes from V_DD (right) to the output (left)");
 });
+
+test("delays match an independent integration", () => {
+  // separate RK4 solution of the same circuit, 20 000 steps per period: t_pHL, t_pLH in ps
+  for (const [set, hl, lh] of [[{}, 36.9, 40.5], [{ VDD: 0.45, f: 0.5e9 }, 249.3, 276.4], [{ ratio: 0.6, f: 1e9 }, 36.7, 123.1]]) {
+    const { tr } = run(set).R;
+    near(tr.tpHL, hl, 0.01 * hl, "t_pHL"); near(tr.tpLH, lh, 0.01 * lh, "t_pLH");
+  }
+});
+
+test("the delay estimate is taken at the set supply, not at the nearest plotted point", () => {
+  near(run({ VDD: 0.45 }).R.delayNow, 235.2, 0.5, "C_L·V_DD/(2I_on) at 0.45 V (212 ps at 0.46 V)");
+});

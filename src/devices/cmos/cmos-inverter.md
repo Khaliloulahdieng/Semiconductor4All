@@ -25,6 +25,6 @@ Holes are two to three times less mobile than electrons in silicon channels, so 
 
 ## Sources
 
-- Cornell ECE 4740, [lecture 4: CMOS inverter](https://bpb-us-w2.wpmucdn.com/sites.coecis.cornell.edu/dist/4/81/files/2019/06/4740_lecture04-CMOS-inverter.pdf): switching threshold, unity-gain points and noise margins.
+- Cornell ECE 4740, [lecture 4: CMOS inverter](https://bpb-us-w2.wpmucdn.com/sites.coecis.cornell.edu/dist/4/81/files/2019/06/4740_lecture04-CMOS-inverter.pdf): switching threshold, V<sub>IL</sub>, V<sub>IH</sub> and noise margins.
 - Cornell ECE 4740, [lecture 5: dynamic behaviour](https://bpb-us-w2.wpmucdn.com/sites.coecis.cornell.edu/dist/4/81/files/2019/06/4740_lecture05-dynamic-behavior-inverter.pdf): propagation delay at the 50 % points, pMOS sizing.
 - C. Hu, *Modern Semiconductor Devices for Integrated Circuits*, [chapter 6](https://www.chu.berkeley.edu/wp-content/uploads/2020/01/Chenming-Hu_ch6-1.pdf): electron and hole surface mobilities.
