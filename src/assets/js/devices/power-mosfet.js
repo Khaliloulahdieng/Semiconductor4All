@@ -32,11 +32,11 @@ const atomic = {
   intro: "Half-pitch cross-section of a trench MOSFET. Current flows vertically: from the source at the top, down a channel along the trench sidewall, through the lightly doped drift region, to the drain on the back. The drift region is what blocks the voltage when the device is off. Not to scale.",
   controls: [
     { label: "Gate", color: "ph", items: [{ id: "VGS", label: "Gate–source voltage V_GS", min: 0, max: 10, step: 0.1, value: 0, fmt: (v) => v.toFixed(1) + " V" }] },
-    { label: "Drain", color: "rf", items: [{ id: "VDS", label: "Drain–source voltage V_DS", min: 0, max: 100, step: 1, value: 40, fmt: (v) => v.toFixed(v < 1 ? 1 : 0) + " V" }, { type: "note", text: "Avalanche starts when the peak field reaches ≈ 3.7×10⁵ V/cm, the critical field at this doping." }] },
+    { label: "Drain", color: "rf", items: [{ id: "VDS", label: "Drain–source voltage V_DS", min: 0, max: 100, step: 0.5, value: 40, fmt: (v) => v.toFixed(v % 1 ? 1 : 0) + " V" }, { type: "note", text: "Avalanche starts when the peak field reaches ≈ 3.7×10⁵ V/cm, the critical field at this doping." }] },
   ],
   presets: [
     { label: "Blocking 40 V", set: { VGS: 0, VDS: 40 } }, { label: "Near breakdown, 90 V", set: { VGS: 0, VDS: 90 } },
-    { label: "Fully on: 10 V gate, 0.2 V drain", set: { VGS: 10, VDS: 0.2 } }, { label: "At threshold", set: { VGS: 3.3, VDS: 5 } },
+    { label: "Fully on: 10 V gate, 0.5 V drain", set: { VGS: 10, VDS: 0.5 } }, { label: "At threshold", set: { VGS: 3.3, VDS: 5 } },
   ],
   look: [
     "Blocking: raise V_DS to 90 V. The depletion region spreads almost entirely into the lightly doped drift layer, and the field plot becomes a triangle whose peak sits at the body/drift junction.",
@@ -92,7 +92,7 @@ const atomic = {
         { x: 80, y: 30, text: "gate", size: 10 }, { x: 20, y: 12, text: "n⁺", bold: true }, { x: 20, y: 22, text: "p-body", size: 10 },
         { x: 130, y: 70, text: "n⁻ drift (5×10¹⁵)", size: 10 }, { x: 130, y: 107, text: "n⁺ substrate", size: 10 },
       ],
-      terminals: [{ x: 120, y: 4, text: "S 0 V" }, { x: 80, y: 4, text: `G ${st.VGS.toFixed(1)} V` }, { x: 120, y: 117, text: `D ${st.VDS.toFixed(st.VDS < 1 ? 1 : 0)} V` }],
+      terminals: [{ x: 120, y: 4, text: "S 0 V" }, { x: 80, y: 4, text: `G ${st.VGS.toFixed(1)} V` }, { x: 120, y: 117, text: `D ${st.VDS.toFixed(st.VDS % 1 ? 1 : 0)} V` }],
     };
   },
   bands(S, st, cut) {
@@ -144,6 +144,7 @@ function switching(st) {
   let t = 0, vgs = 0, vds = st.Vbus, id = 0, qg = 0, Eon = 0, Eoff = 0;
   const push = () => { out.t.push(t * 1e9); out.vgs.push(vgs); out.vds.push(vds); out.id.push(id); out.qg.push(qg * 1e9); };
   const vOn = (v) => st.IL * ronAt(Math.max(v, Vpl), p), vEnd = vOn(Vpl); // ohmic drop at I_L; the plateau ends when V_DS reaches it
+  const loss = () => id * (vds - id * Ron) * dt; // above the steady conduction loss, which I_L²·R_on·D already counts
   // turn-on: 0 current rise → 1 Miller plateau → 2 rest of the charge
   // run each edge until the gate has settled, then 30 % longer, so the time axis fits the transition
   let settle = 0, ph = 0;
@@ -156,7 +157,7 @@ function switching(st) {
     } else if (ph === 1) { // Miller plateau: gate current discharges C_gd
       vds -= ig * dt / Cgd(vds); if (vds <= vEnd) { vds = vEnd; ph = 2; }
     } else { vgs += ig * dt / (CGS + Cgd(vds)); vds = vOn(vgs); }
-    qg += ig * dt; Eon += vds * id * dt; t += dt; push();
+    qg += ig * dt; Eon += loss(); t += dt; push();
   }
   // turn-off: the same three phases in reverse
   const t0 = t;
@@ -167,7 +168,7 @@ function switching(st) {
     if (ph === 0) { vgs += ig * dt / (CGS + Cgd(vds)); if (vgs <= Vpl) { vgs = Vpl; ph = 1; } vds = vOn(vgs); }
     else if (ph === 1) { vds -= ig * dt / Cgd(vds); if (vds >= st.Vbus) { vds = st.Vbus; ph = 2; } }
     else { vgs += ig * dt / (CGS + Cgd(vds)); id = Math.min(st.IL, ekvId(vgs, st.Vbus, p)); }
-    qg += ig * dt; Eoff += vds * id * dt; t += dt; push();
+    qg += ig * dt; Eoff += loss(); t += dt; push();
   }
   return { ...out, Eon, Eoff, Ron, Vpl, tOff: t0 * 1e9, nOn: out.t.findIndex((x) => x >= t0 * 1e9) };
 }
@@ -223,7 +224,7 @@ const bench = {
   sections: [{ k: "sw", t: "Switching waveforms", n: "One turn-on and one turn-off of the double-pulse test." }, { k: "dev", t: "Inside the device", n: "DC behaviour, blocking field and the limits of silicon." }],
   cards: [
     { id: "tp1", tp: 1, s: "sw", d: "ph", dn: "gate", t: "Gate voltage V_GS(t)", x: "Charging through R_g, then the Miller plateau (flat part) while the drain voltage swings, then the rest of the charge.", eq: "I<sub>G</sub> = (V<sub>drv</sub> − V<sub>GS</sub>)/R<sub>g</sub>,&nbsp; plateau: V<sub>GS</sub> = V<sub>pl</sub> where I<sub>D</sub>(V<sub>pl</sub>) = I<sub>L</sub><br>dV<sub>DS</sub>/dt = −I<sub>G</sub>/C<sub>gd</sub>(V<sub>DS</sub>)" },
-    { id: "tp2", tp: 2, s: "sw", d: "rf", dn: "drain", t: "Drain voltage and current", x: "Top: V_DS. Bottom: I_D. Where both are high at the same time, energy is lost.", eq: "E<sub>on/off</sub> = ∫ V<sub>DS</sub>·I<sub>D</sub> dt", kind: "dual" },
+    { id: "tp2", tp: 2, s: "sw", d: "rf", dn: "drain", t: "Drain voltage and current", x: "Top: V_DS. Bottom: I_D. Where both are high at the same time, energy is lost.", eq: "E<sub>on/off</sub> = ∫ (V<sub>DS</sub> − I<sub>D</sub>R<sub>on</sub>)·I<sub>D</sub> dt", kind: "dual" },
     { id: "a3", chip: "Q_G", s: "sw", d: "an", dn: "gate charge", t: "Gate charge curve", x: "V_GS vs charge delivered: the flat step is the Miller charge Q_gd.", eq: "Q<sub>G</sub> = ∫ I<sub>G</sub> dt,&nbsp; driver power = Q<sub>G</sub>·V<sub>drv</sub>·f<sub>sw</sub>" },
     { id: "tp3", tp: 3, s: "dev", d: "an", dn: "DC", t: "Output characteristics", x: "I_D vs V_DS for V_GS = 4…10 V. At high current the drift resistance bends the curves (quasi-saturation). Marker: on-state operating point.", eq: "I<sub>D</sub> = I<sub>ch</sub>(V<sub>GS</sub>, V<sub>DS</sub> − I<sub>D</sub>R<sub>drift</sub>),&nbsp; R<sub>on</sub> = R<sub>ch</sub> + R<sub>drift</sub> + R<sub>sub</sub>" },
     { id: "tp4", tp: 4, s: "dev", d: "dc", dn: "blocking", t: "Drift region: field when blocking V_bus", x: "Triangular field profile from the body junction into the drift layer. If it reaches the substrate the profile becomes a trapezoid (punch-through).", eq: "E(y) = E<sub>max</sub> − qN<sub>D</sub>y/ε,&nbsp; V = ∫E dy,&nbsp; avalanche when E<sub>max</sub> ≈ E<sub>crit</sub>" },
@@ -271,7 +272,7 @@ const bench = {
     const half = S.nOn;
     api.plot("a3", { xmin: 0, ymin: 0, ymax: st.Vdrv + 0.5, xlabel: "Q_G (nC)", ylabel: "V_GS (V)", series: [{ x: Float64Array.from(S.qg.slice(0, half)), y: Float64Array.from(S.vgs.slice(0, half)), color: C.ph, w: 2 }], hlines: [{ y: S.Vpl, color: C.muted, dash: [3, 3], label: "Miller" }] });
     api.ro("a3", [["Q_G", R.qgTot.toFixed(1) + " nC"], ["Plateau", S.Vpl.toFixed(2) + " V"]]);
-    api.plot("tp3", { xmin: 0, xmax: 3, ymin: 0, ymax: 220, xlabel: "V_DS (V)", ylabel: "I_D (A)", series: R.fam.map((c) => ({ x: R.vds, y: c.y, color: c.vg === 10 ? C.ink : C.muted, w: c.vg === 10 ? 2 : 1.2 })), labels: R.fam.map((c) => ({ x: 2.95, y: Math.min(c.y[120], 210), text: c.vg + " V", align: "right", dy: -7 })), points: [{ x: st.IL * S.Ron, y: st.IL, color: C.ph, label: "on-state" }] });
+    api.plot("tp3", { xmin: 0, xmax: 3, ymin: 0, ymax: 220, xlabel: "V_DS (V)", ylabel: "I_D (A)", series: R.fam.map((c) => ({ x: R.vds, y: c.y, color: c.vg === 10 ? C.ink : C.muted, w: c.vg === 10 ? 2 : 1.2, label: `V_GS = ${c.vg} V` })), labels: R.fam.map((c) => ({ x: 2.95, y: Math.min(c.y[120], 210), text: c.vg + " V", align: "right", dy: -7 })), points: [{ x: st.IL * S.Ron, y: st.IL, color: C.ph, label: "on-state" }] });
     api.ro("tp3", [["R_on (V_drv, T_j)", (S.Ron * 1000).toFixed(2) + " mΩ"], ["V_t at T_j", R.p.Vt.toFixed(2) + " V"], ["Conduction loss", R.Pc.toFixed(2) + " W"]]);
     api.plot("tp4", { xmin: 0, xmax: L_DRIFT / 1000, ymin: 0, ymax: Math.max(ECRIT * 1.2, R.df.Emax * 1.1) / 1e5, xlabel: "depth into drift (µm)", ylabel: "E (10⁵ V/cm)", series: [{ x: R.df.y, y: map(R.df.E, (v) => v / 1e5), color: C.dc, w: 2, fill: C.dc }], hlines: [{ y: ECRIT / 1e5, color: C.bad, dash: [4, 3], label: "E_crit" }] });
     api.eqv("tp4", `V_bus = ${st.Vbus} V → E_max = ${(R.df.Emax / 1e5).toFixed(2)}×10⁵ V/cm, depletion ${R.df.W.toFixed(2)} µm${R.df.pt ? " (punch-through)" : ""}`);
@@ -282,7 +283,7 @@ const bench = {
     const sj = map(R.bv, (b) => (4 * 5e-4 * b) / (MAT.Si.eps * eps0 * 1200 * 9e10) * 1000); // d = 5 µm, µ = 1200 cm²/V·s, E_c = 3×10⁵ V/cm
     const thisBV = BVDSS, thisR = R.rsp * 1000;
     api.plot("a1", { xlog: true, ylog: true, xmin: 20, xmax: 1200, ymin: 1e-4, ymax: 1e3, xlabel: "BV (V)", ylabel: "R_on,sp (mΩ·cm²)", legend: true,
-      series: [{ x: R.bv, y: si, color: C.ink, w: 2, label: "Si limit" }, { x: R.bv, y: sj, color: C.ph, w: 1.4, dash: [4, 3], label: "superjunction" }, { x: R.bv, y: sic, color: C.ok, w: 1.4, dash: [2, 3], label: "4H-SiC limit" }],
+      series: [{ x: R.bv, y: si, color: C.ink, w: 2, label: "Si" }, { x: R.bv, y: sj, color: C.ph, w: 1.4, dash: [4, 3], label: "superjunction" }, { x: R.bv, y: sic, color: C.ok, w: 1.4, dash: [2, 3], label: "4H-SiC" }],
       points: [{ x: thisBV, y: thisR, color: C.rf, label: "this device" }] });
     api.ro("a1", [["This device BV", "≈ " + thisBV.toFixed(0) + " V"], ["R_on,sp (10 V, 25 °C)", thisR.toFixed(2) + " mΩ·cm²"], ["Si limit at this BV", (5.93e-9 * Math.pow(thisBV, 2.5) * 1000).toFixed(2) + " mΩ·cm²"]]);
   },

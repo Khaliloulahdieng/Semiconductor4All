@@ -41,3 +41,19 @@ test("heat costs current and RF power, and the output curves droop", () => {
   assert.ok(y[100] < Math.max(...y));
   near(cold.op.T, 25 + 12 * cold.op.Id * 10, 0.001, "T = T_base + R_th·P");
 });
+
+test("2DEG density agrees with a triangular-well estimate that includes quantisation", () => {
+  // n = σ − (C/q)(φ_B − ΔE_c + E_F − V_G) − buffer charge, with E_F = E_0 + πħ²n/m*, m* = 0.2 m₀, mean field qn/2ε;
+  // buffer: 1.7 V dropped over 40 nm undoped + depleted 5e16 cm⁻³ traps, 7.7e11 cm⁻²
+  const well = (x) => {
+    const C = ((9.5 - 0.5 * x) * 8.854e-14) / 20e-7, s = 5.6e13 * x, b = 5.1 - 4.1, qe = 1.602e-19, h = 1.0546e-34, m = 0.2 * 9.109e-31;
+    let lo = 0, hi = 3e13;
+    for (let k = 0; k < 60; k++) {
+      const n = (lo + hi) / 2, F = (qe * n * 1e4) / (2 * 9.5 * 8.854e-12);
+      const EF = ((h * h) / (2 * m)) ** (1 / 3) * ((9 * Math.PI * qe * F) / 8) ** (2 / 3) / qe + (Math.PI * h * h * n * 1e4) / (m * qe);
+      if (s - (C / qe) * (b + EF) - 7.7e11 > n) lo = n; else hi = n;
+    }
+    return lo;
+  };
+  for (const x of [0.15, 0.25, 0.35]) near(at({ x }).V.ns, well(x), 0.12, `n_s at x = ${x}`);
+});
