@@ -16,7 +16,7 @@ The result is a channel with high electron density, high mobility (~1800 cm²/V�
 
 ## Key equations
 
-<div class="eq">q·n<sub>s</sub> ≈ σ<sub>pol</sub> − (ε/d)(qφ<sub>B</sub> − ΔE<sub>c</sub> + E<sub>F</sub> − qV<sub>G</sub>)/q,&nbsp; I<sub>max</sub> ≈ q·n<sub>s</sub>·v<sub>sat</sub>·W<br>P<sub>sat</sub> ≈ (V<sub>DD</sub> − V<sub>knee</sub>)·I<sub>max</sub>/4</div>
+<div class="eq">q·n<sub>s</sub> ≈ σ<sub>pol</sub> − (ε/d)(qφ<sub>B</sub> − ΔE<sub>c</sub> + E<sub>F</sub> − qV<sub>G</sub>)/q,&nbsp; I<sub>max</sub> ≈ q·n<sub>s</sub>·½v<sub>sat</sub>·W (average velocity along the channel)<br>P<sub>sat</sub> ≈ (V<sub>DD</sub> − V<sub>knee</sub>)·I<sub>max</sub>/4</div>
 
 ## Things to look for
 
