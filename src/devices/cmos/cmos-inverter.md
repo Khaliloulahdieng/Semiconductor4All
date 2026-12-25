@@ -16,9 +16,15 @@ A CMOS inverter connects a pMOS from V_DD to the output and an nMOS from the out
 
 <div class="eq">I<sub>n</sub>(V<sub>M</sub>) = I<sub>p</sub>(V<sub>M</sub>) defines the switching threshold V<sub>M</sub>,&nbsp; NM<sub>L</sub> = V<sub>IL</sub> − V<sub>OL</sub>,&nbsp; NM<sub>H</sub> = V<sub>OH</sub> − V<sub>IH</sub><br>t<sub>p</sub> ≈ C<sub>L</sub>V<sub>DD</sub>/(2I<sub>on</sub>),&nbsp; E<sub>switch</sub> ≈ C<sub>L</sub>V<sub>DD</sub>²</div>
 
-Holes are about half as mobile as electrons, so the pMOS is usually made about twice as wide to centre V_M at V_DD/2 and balance rise and fall times.
+Holes are two to three times less mobile than electrons in silicon channels, so the pMOS is made wider (W_p/W_n ≈ 2 here) to centre V_M at V_DD/2 and balance rise and fall times.
 
 ## Things to look for
 
 - **Atomic physics:** sweep the input and watch the electron channel (nMOS, left) and the hole channel (pMOS, right) trade places.
 - **Bench:** drop V_DD toward 0.45 V. The energy per cycle falls with V_DD², but the delay grows quickly as V_DD approaches V_t.
+
+## Sources
+
+- Cornell ECE 4740, [lecture 4: CMOS inverter](https://bpb-us-w2.wpmucdn.com/sites.coecis.cornell.edu/dist/4/81/files/2019/06/4740_lecture04-CMOS-inverter.pdf): switching threshold, unity-gain points and noise margins.
+- Cornell ECE 4740, [lecture 5: dynamic behaviour](https://bpb-us-w2.wpmucdn.com/sites.coecis.cornell.edu/dist/4/81/files/2019/06/4740_lecture05-dynamic-behavior-inverter.pdf): propagation delay at the 50 % points, pMOS sizing.
+- C. Hu, *Modern Semiconductor Devices for Integrated Circuits*, [chapter 6](https://www.chu.berkeley.edu/wp-content/uploads/2020/01/Chenming-Hu_ch6-1.pdf): electron and hole surface mobilities.

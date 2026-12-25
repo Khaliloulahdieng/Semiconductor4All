@@ -16,7 +16,7 @@ The cell has to do three contradictory things:
 
 - **Hold** the bit with the word line off.
 - **Be read without flipping.** During a read, both bit lines are precharged high and the WL opens. The node storing 0 is pulled up through the pass-gate while its pull-down holds it down, and the bump must stay below the other inverter's trip point. This needs a strong pull-down: **cell ratio** PD/PG ≈ 1.5–2.5.
-- **Be writable.** To write, one bit line is driven to 0, and the pass-gate must overpower the pull-up holding the node high. This needs a weak pull-up: **pull-up ratio** PU/PG < 1.
+- **Be writable.** To write, one bit line is driven to 0, and the pass-gate must overpower the pull-up holding the node high. This needs a weak pull-up: a **pull-up ratio** PU/PG around 1 or below.
 
 ## Key equations
 
@@ -26,5 +26,11 @@ Random transistor mismatch shrinks these margins, and they collapse as V_DD drop
 
 ## Things to look for
 
-- **Atomic physics:** read a 0 and watch electrons flow from ground through both transistors to the bit line; Q rises a few tens of millivolts.
-- **Bench:** set the cell ratio to 1 and the read flips the cell. Then add 80 mV of mismatch at 0.45 V and watch one lobe of the butterfly close.
+- **Atomic physics:** read a 0 and watch electrons flow from ground through both transistors to the bit line; Q rises by about 0.1 V at V_DD = 0.9 V.
+- **Bench:** set the cell ratio to 1: the read bump grows from about 85 to 140 mV and the read margin drops by about a quarter. The nominal cell still reads safely. Now set 0.45 V and 80 mV of mismatch: one lobe of the butterfly shrinks to about 35 mV, less than 10 % of V_DD.
+
+## Sources
+
+- Z. Guo et al., [Large-Scale SRAM Variability Characterization in 45 nm CMOS](https://people.eecs.berkeley.edu/%7ebora/Journals/2009/JSSC2009-Nov.pdf), IEEE JSSC 44 (2009): read SNM as the largest square, the bit-line write trip voltage, minimum operating voltage.
+- [A 65-nm Reliable 6T CMOS SRAM Cell with Minimum Size Transistors](https://arxiv.org/pdf/2411.18114): usual cell ratio of 1.5 to 2.5, and a ratio of 1 that still reads safely with about 25 % less read margin.
+- A. Teman, [Digital Integrated Circuits, lecture 6: SRAM](https://www.eng.biu.ac.il/temanad/files/2017/02/06-SRAM-2016.pdf): hold and read SNM, write margin, sizing constraints.

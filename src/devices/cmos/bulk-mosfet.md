@@ -24,5 +24,10 @@ The substrate is a fourth terminal. Reverse-biasing it (V_SB > 0) deepens the de
 
 ## Things to look for
 
-- **Atomic physics:** sweep V_G from −1 V to +1.5 V on the vertical cut and identify the three regimes in the bands and in the cross-section.
+- **Atomic physics:** sweep V_G from −1.5 V to +1.5 V on the vertical cut and identify the three regimes in the bands and in the cross-section.
 - **Bench:** compare 30 nm and 250 nm gates on the V_t roll-off card for two doping levels.
+
+## Sources
+
+- C. Hu, *Modern Semiconductor Devices for Integrated Circuits*, [chapter 6](https://www.chu.berkeley.edu/wp-content/uploads/2020/01/Chenming-Hu_ch6-1.pdf): body effect with uniform doping, surface mobility.
+- C. Hu, same book, [chapter 7](https://www.chu.berkeley.edu/wp-content/uploads/2020/01/Chenming-Hu_ch7.pdf): sub-threshold swing, DIBL and the exponential V_t roll-off with gate length.

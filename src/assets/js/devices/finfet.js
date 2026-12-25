@@ -15,15 +15,15 @@ function params(st) {
 }
 const Id = (VG, VD, p) => ekvId(VG, VD, p);
 const ssOf = (p) => p.n * Ut300 * Math.log(10) * 1000;
-function vtCC(p, VD, Weff) {
-  const target = 1e-7 * (Weff / 1000) / 0.02; // 100 nA·W/L with L normalised to 20 nm
+function vtCC(p, VD, L) {
+  const target = (1e-7 * p.Weff) / L; // 100 nA·W/L
   let lo = -1, hi = 1.5;
   for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (Id(m, VD, p) > target) hi = m; else lo = m; }
   return (lo + hi) / 2;
 }
 
 // ---------- atomic: double-gate cut across the fin ----------
-const WF = 4.6;
+const WF = 4.43; // puts the solver's threshold (≈ 8×10¹¹ e⁻/cm² over both sides) at the bench's long-channel V_t of 0.32 V
 function across(VG, W) {
   const g = buildGrid([
     { mat: "SiO2", t: TOX, dx: 0.2 },
@@ -32,7 +32,7 @@ function across(VG, W) {
   ]);
   const s = solvePoisson(g, { left: { type: "gate", V: VG, wf: WF }, right: { type: "gate", V: VG, wf: WF } });
   let ns = 0;
-  for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOX && g.x[i] <= TOX + W) ns += s.n[i] * (g.x[i] - g.x[i - 1]) * 1e-7;
+  for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOX + 1e-6 && g.x[i] < TOX + W + 1e-6) ns += ((s.n[i] + s.n[i - 1]) / 2) * (g.x[i] - g.x[i - 1]) * 1e-7;
   const mid = TOX + W / 2;
   return { g, s, ns, nEdge: interp(s.x, s.n, TOX + 0.4), nMid: interp(s.x, s.n, mid), EcMid: interp(s.x, s.Ec, mid) };
 }
@@ -50,8 +50,8 @@ const atomic = {
     { label: "Thin fin 5 nm", set: { W: 5, VG: 0.3 } }, { label: "Wide fin 15 nm", set: { W: 15, VG: 0.3 } },
   ],
   look: [
-    "On the cut across the fin, raise V_G: the bands bend down from both sides at once. With a 5 nm fin the centre bends almost as much as the surfaces (volume inversion).",
-    "Widen the fin to 15 nm: the centre of the fin no longer follows the gate, and on the channel cut the drain pulls the barrier down more (larger DIBL).",
+    "On the cut across the fin, raise V_G: the bands bend down from both sides at once. Below threshold the whole fin moves together; at V_G = 0.3 V a 5 nm fin still holds about 90 % of the surface density at its centre (volume inversion).",
+    "Widen the fin to 15 nm: at V_G = 0.3 V the centre density falls to about half of the surface value, because the surface electrons start to screen it. On the channel cut the drain pulls the barrier down more (larger DIBL).",
     "Compare with the FD-SOI device: two side gates control the channel better than one top gate, so the natural length λ is smaller.",
   ],
   world: { w: 160, h: 100 }, aspect: "8/5", lensAt: [80, 40],
@@ -154,7 +154,7 @@ const bench = {
     R.id = Id(st.VG, st.VD, p);
     R.idg = map(VGs, (v) => Id(v, st.VD, p));
     R.cmp = [5, 10, 15].map((w) => map(VGs, (v) => Id(v, st.VD, params({ ...st, W: w }))));
-    R.vt = vtCC(p, st.VD, p.Weff);
+    R.vt = vtCC(p, st.VD, st.L);
     R.vds = linspace(0, 0.9, 91);
     R.fam = [0.3, 0.45, 0.6, 0.75, 0.9].map((vg) => map(R.vds, (vd) => Id(vg, vd, p)));
     R.cur = map(R.vds, (vd) => Id(st.VG, vd, p));
