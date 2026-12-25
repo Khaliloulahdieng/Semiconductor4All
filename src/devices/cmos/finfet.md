@@ -24,5 +24,11 @@ A planar transistor can have any width. A FinFET's effective width is a whole nu
 
 ## Things to look for
 
-- **Atomic physics:** with a 5 nm fin, the band bending reaches the fin centre (volume inversion). With 15 nm, the centre lags and DIBL grows on the channel cut.
+- **Atomic physics:** at threshold (V_G ≈ 0.3 V) the electrons of a 5 nm fin fill its whole width (volume inversion). With 15 nm, the centre lags and DIBL grows on the channel cut.
 - **Bench:** shorten the gate to 12 nm and compare thin and fat fins on the V_t roll-off card.
+
+## Sources
+
+- K. Suzuki et al., [Scaling theory for double-gate SOI MOSFET's](https://core.ac.uk/download/235845478.pdf), IEEE Trans. Electron Devices 40, 2326 (1993): natural length set by the film and oxide thickness, and why a small one suppresses short-channel effects.
+- Intel, [14 nm technology presentation](https://people.eecs.berkeley.edu/~pister/147fa21/Resources/Intel14nm2014idf.pdf) (2014): fins 42 nm tall and 8 nm wide at 14 nm, 34 nm tall at 22 nm.
+- D. Bhattacharya and N. K. Jha, [FinFETs: From Devices to Architectures](https://oar.princeton.edu/bitstream/88435/pr1x05xc6m/1/509cf0f996fad77a5f870d04037df102786b.pdf) (2014): width quantisation, double-gate against bulk DIBL and slope.
