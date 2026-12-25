@@ -3,7 +3,7 @@ deviceId: power-mosfet
 tech: power-memory
 order: 4
 title: Trench power MOSFET
-summary: A vertical transistor that switches tens of amps and blocks tens of volts. A lightly doped drift region holds the voltage; a trench gate packs millions of channels into each square millimetre.
+summary: A vertical transistor that switches tens of amps and blocks tens of volts. A lightly doped drift region holds the voltage; a trench gate packs thousands of parallel channels into a few square millimetres.
 specs: ["80 V class", "trench gate", "5 µm drift", "≈ 6 mΩ"]
 thumb: '<svg viewBox="0 0 160 80"><rect x="0" y="4" width="160" height="5" fill="var(--m-metal)"/><rect x="0" y="9" width="160" height="5" fill="var(--m-np)"/><rect x="0" y="14" width="160" height="12" fill="var(--m-pp)"/><rect x="0" y="26" width="160" height="38" fill="var(--m-n)"/><rect x="0" y="64" width="160" height="8" fill="var(--m-np)"/><rect x="0" y="72" width="160" height="5" fill="var(--m-metal)"/><g fill="var(--m-ox)"><rect x="34" y="9" width="16" height="26"/><rect x="110" y="9" width="16" height="26"/></g><g fill="var(--m-poly)"><rect x="37" y="11" width="10" height="22"/><rect x="113" y="11" width="10" height="22"/></g><path d="M80 30v28" stroke="var(--e)" stroke-width="2"/><g font-family="monospace" font-size="7" fill="currentColor" text-anchor="middle"><text x="80" y="22">p-body</text><text x="140" y="48">n⁻ drift</text></g></svg>'
 ---

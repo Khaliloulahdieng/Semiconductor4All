@@ -45,15 +45,19 @@ test("gate charge is a state function: independent of R_g and returned at turn-o
   }
 });
 
-test("switching energies match the interval formula and scale with R_g", () => {
-  // E ≈ I_L·∫V dt on the plateau (t = R_g·C_gd·dV/ΔV_g) + ½·V·I·t for the current edge
-  const R = sim({ Rg: 20 }), { Vpl, Eoff } = R.sw, Ut = (0.0259 * 373.15) / 300;
-  const Cbus = 0.9e-9 / Math.sqrt(61);
-  let I = 0;
-  for (let k = 0; k < 4800; k++) { const v = (k + 0.5) / 100; I += (v * 0.9e-9 / Math.sqrt(1 + v / 0.8)) / 100; }
-  const plateau = (40 * 20 * I) / Vpl, edge = 48 * 40 * 20 * (4.2e-9 + Cbus) * Math.log(Vpl / (R.p.Vt - 2 * Ut));
-  assert.ok(Eoff > plateau && Eoff < plateau + edge, `${Eoff} outside ${plateau} … ${plateau + edge}`);
-  near(sim({ Rg: 20 }).sw.Eon / sim({ Rg: 4 }).sw.Eon, 5, 0.05, "E_on ratio");
+test("switching energies match the closed-form intervals, without counting conduction loss twice", () => {
+  // Miller interval: I_L·∫V·C_gd dV/I_G. Current edge: ∫V·I dt with I ∝ (V_GS − V_t)² and C_iss charged through R_g.
+  for (const Rg of [4, 20]) {
+    const R = sim({ Rg }), { Vpl, Eon, Eoff } = R.sw, Vt = R.p.Vt, Ciss = 4.2e-9 + 0.9e-9 / Math.sqrt(61);
+    const u = 61, intVC = 0.9e-9 * 0.64 * ((2 / 3) * (u ** 1.5 - 1) - 2 * (Math.sqrt(u) - 1));
+    const E = (drive) => { // drive(v): voltage across R_g
+      let edge = 0;
+      for (let k = 0; k < 2000; k++) { const s = (k + 0.5) / 2000, v = Vt + (Vpl - Vt) * s; edge += (48 * 40 * s * s * Ciss * Rg) / drive(v) * (Vpl - Vt) / 2000; }
+      return (40 * intVC * Rg) / drive(Vpl) + edge;
+    };
+    near(Eon, E((v) => 10 - v), 0.05, `E_on at ${Rg} Ω`);
+    near(Eoff, E((v) => v), 0.05, `E_off at ${Rg} Ω`);
+  }
 });
 
 test("inversion charge on the gate cut follows C_ox(V_GS − V_t)", () => {
