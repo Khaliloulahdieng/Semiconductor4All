@@ -3,7 +3,10 @@ import { buildGrid, solvePoisson, ekvId, lateralChannel, visDensity, fSI, f, Ut3
 import { linspace, map } from "../lib/plot.js";
 
 // ---------- compact model (bench) ----------
-const P = { Vt0: 0.45, gamma: 0.07, n: 1.22, beta: 1.6e-2, dibl: 0.07, lambda: 0.12, theta: 1.4, Wum: 1, Lnm: 30, Cox: 2.8e-6 /* F/cm² (EOT 1.2 nm) */ };
+// Body factor: electron sheet at depth x_c in the film, between the front oxide and the BOX (all in nm).
+// Holding the sheet charge constant, ∂V_G/∂V_BB = −C_back/C_front, with the film above and below the sheet in series with each oxide.
+export const bodyFactor = (xc, tox = 1.2, tSi = 7, tBox = 25) => (tox + (xc * 3.9) / 11.7) / (tBox + ((tSi - xc) * 3.9) / 11.7);
+const P = { Vt0: 0.45, gamma: 0.07 /* bodyFactor(2 nm) */, n: 1.22, beta: 1.6e-2, dibl: 0.07, lambda: 0.12, theta: 1.4, Wum: 1, Lnm: 30, Cox: 2.8e-6 /* F/cm² (EOT 1.2 nm) */ };
 const tempParams = (Tc) => {
   const T = Tc + 273.15, Ut = Ut300 * T / 300;
   return { Ut, dVt: -0.0009 * (T - 300), mu: Math.pow(T / 300, -1.5) };
@@ -14,7 +17,7 @@ function params(st) {
 }
 const Id = (VG, VD, p) => ekvId(VG, VD, p);
 function ssAt(p) { // subthreshold slope, mV/dec, from two low-current points
-  const a = Id(p.Vt - 0.25, 0.05, p), b = Id(p.Vt - 0.15, 0.05, p);
+  const a = Id(p.Vt - 0.45, 0.05, p), b = Id(p.Vt - 0.35, 0.05, p);
   return 100 / Math.log10(b / a);
 }
 function vtCC(p, VD) { // constant-current threshold: Id = 100 nA·W/L
@@ -24,8 +27,11 @@ function vtCC(p, VD) { // constant-current threshold: Id = 100 nA·W/L
   return (lo + hi) / 2;
 }
 
+// "linear" ends at V_Dsat = (V_G − V_t)/n; V_t already includes back bias, temperature and DIBL
+const regionOf = (VG, VD, vt, n) => (VG < vt ? "sub-threshold" : VD < (VG - vt) / n ? "linear" : "saturation");
+
 // ---------- atomic model: vertical Poisson through the gate ----------
-const WF = 4.63;
+const WF = 4.5; // puts the solver's threshold (≈ 4×10¹¹ e⁻/cm²) at the bench's V_t0 = 0.45 V
 function vertical(VG, VBB) {
   const g = buildGrid([
     { mat: "SiO2", t: 1.2, dx: 0.3, label: "ox" },
@@ -39,9 +45,9 @@ function vertical(VG, VBB) {
 function filmStats(V) {
   const { g, s } = V;
   let ns = 0, ysum = 0, Ecmid = 0, cnt = 0;
-  for (let i = 1; i < g.x.length; i++) if (g.x[i] >= 1.2 && g.x[i] <= 8.2) {
-    const dx = (g.x[i] - g.x[i - 1]) * 1e-7;
-    ns += s.n[i] * dx; ysum += s.n[i] * dx * (g.x[i] - 1.2);
+  for (let i = 1; i < g.x.length; i++) if (g.x[i] > 1.201 && g.x[i] < 8.201) { // trapezoid over the film
+    const h = ((g.x[i] - g.x[i - 1]) * 1e-7) / 2;
+    ns += h * (s.n[i] + s.n[i - 1]); ysum += h * (s.n[i] * (g.x[i] - 1.2) + s.n[i - 1] * (g.x[i - 1] - 1.2));
     if (Math.abs(g.x[i] - 4.7) < 0.6) { Ecmid += s.Ec[i]; cnt++; }
   }
   return { ns, yc: ns > 0 ? ysum / ns : 3.5, Ecmid: Ecmid / Math.max(cnt, 1) };
@@ -79,7 +85,7 @@ const atomic = {
     const V = vertical(st.VG, st.VBB);
     const fs = filmStats(V);
     const p = params({ ...st, T: 25 });
-    return { V, fs, p, id: Id(st.VG, st.VD, p), lat: lateral(fs.Ecmid, st.VD, p.Ut) };
+    return { V, fs, p, vt: vtCC(p, st.VD), id: Id(st.VG, st.VD, p), lat: lateral(fs.Ecmid, st.VD, p.Ut) };
   },
   scene(S, st) {
     const inv = visDensity(S.fs.ns / 7e-7, 14, 19.5);           // film electron density → 0..1
@@ -139,10 +145,10 @@ const atomic = {
   },
   readouts(S, st) {
     const p = S.p;
-    return [["Sheet electrons", (S.fs.ns).toExponential(1) + " cm⁻²"], ["Electron centroid", S.fs.yc.toFixed(1) + " nm below oxide"], ["V_t (model)", f(p.Vt, 3) + " V"],
-      ["I_D (W = 1 µm)", fSI(S.id, "A")], ["Region", st.VG < p.Vt ? "sub-threshold" : st.VD < st.VG - p.Vt ? "linear" : "saturation"]];
+    return [["Sheet electrons", (S.fs.ns).toExponential(1) + " cm⁻²"], ["Electron centroid", S.fs.yc.toFixed(1) + " nm below oxide"], ["V_t at this V_D", f(S.vt, 3) + " V"],
+      ["I_D (W = 1 µm)", fSI(S.id, "A")], ["Region", regionOf(st.VG, st.VD, S.vt, p.n)]];
   },
-  foot: "Vertical cut: 1D Poisson with Boltzmann statistics (gate EOT 1.2 nm, film 7 nm undoped, BOX 25 nm, p⁺ ground plane 10¹⁸ cm⁻³), electron quasi-Fermi level of the source. Lateral cut: natural-length solution between source and drain barriers (λ = 6 nm). Quantum confinement is ignored. Illustrative values.",
+  foot: "Vertical cut: 1D Poisson with Boltzmann statistics (gate EOT 1.2 nm, film 7 nm undoped, BOX 25 nm, p⁺ ground plane 10¹⁸ cm⁻³), electron quasi-Fermi level of the source. Lateral cut: natural-length solution between source and drain barriers (λ = 6 nm). I<sub>D</sub>, V<sub>t</sub> and the region come from the bench's compact model. Quantum confinement is ignored. Illustrative values.",
 };
 
 // ---------- bench ----------
@@ -186,13 +192,13 @@ const bench = {
   sections: [{ k: "tp", t: "Test points", n: "What each instrument and the channel see right now." }, { k: "fom", t: "Figures of merit", n: "Why FD-SOI's back gate matters: speed vs leakage, set after fabrication." }],
   cards: [
     { id: "tp1", tp: 1, s: "tp", d: "ph", dn: "transfer", t: "Gate sweep: I_D vs V_G", x: "Log scale shows sub-threshold (straight line) and strong inversion (bends over). Grey: V_BB = −2, 0, +2 V for comparison.", eq: "I<sub>D</sub> = 2nβU<sub>T</sub>²[ F(v<sub>p</sub>) − F(v<sub>p</sub> − V<sub>D</sub>/U<sub>T</sub>) ],&nbsp; F(v) = ln²(1 + e<sup>v/2</sup>)<br>v<sub>p</sub> = (V<sub>G</sub> − V<sub>t</sub>)/(nU<sub>T</sub>),&nbsp; SS = n·U<sub>T</sub>·ln10", h: "tall" },
-    { id: "tp2", tp: 2, s: "tp", d: "rf", dn: "output", t: "Drain SMU: I_D vs V_D", x: "Output curves for V_G = 0.4 … 1.1 V. Linear at low V_D, then saturation once the channel pinches off at the drain.", eq: "linear: I<sub>D</sub> ≈ β(V<sub>G</sub> − V<sub>t</sub> − V<sub>D</sub>/2)V<sub>D</sub><br>saturation: I<sub>D</sub> ≈ β(V<sub>G</sub> − V<sub>t</sub>)²/(2n) · (1 + λV<sub>D</sub>)", h: "tall" },
-    { id: "tp3", tp: 3, s: "tp", d: "dc", dn: "body bias", t: "Back gate: V_t vs V_BB", x: "The ground plane couples to the channel through the BOX: a capacitive divider sets the slope (body factor).", eq: "V<sub>t</sub> = V<sub>t0</sub> − γ·V<sub>BB</sub> − DIBL·V<sub>D</sub>,&nbsp; γ ≈ C<sub>BOX</sub>/C<sub>ox</sub> ≈ t<sub>ox</sub>/t<sub>BOX</sub>·(ε)" },
+    { id: "tp2", tp: 2, s: "tp", d: "rf", dn: "output", t: "Drain SMU: I_D vs V_D", x: "Output curves for V_G = 0.4 … 1.1 V. Linear at low V_D, then saturation once the channel pinches off at the drain.", eq: "linear: I<sub>D</sub> ≈ β(V<sub>G</sub> − V<sub>t</sub> − nV<sub>D</sub>/2)V<sub>D</sub><br>saturation: I<sub>D</sub> ≈ β(V<sub>G</sub> − V<sub>t</sub>)²/(2n) · (1 + λV<sub>D</sub>)", h: "tall" },
+    { id: "tp3", tp: 3, s: "tp", d: "dc", dn: "body bias", t: "Back gate: V_t vs V_BB", x: "The ground plane couples to the channel through the BOX: a capacitive divider sets the slope (body factor). The electrons sit x<sub>c</sub> ≈ 2 nm inside the film, so part of the film adds to each oxide.", eq: "V<sub>t</sub> = V<sub>t0</sub> − γ·V<sub>BB</sub> − DIBL·V<sub>D</sub>,&nbsp; γ ≈ (t<sub>ox</sub> + r·x<sub>c</sub>)/(t<sub>BOX</sub> + r·(t<sub>Si</sub> − x<sub>c</sub>)),&nbsp; r = ε<sub>ox</sub>/ε<sub>Si</sub> ≈ 1/3" },
     { id: "tp4", tp: 4, s: "tp", d: "ph", dn: "channel", t: "Channel: inversion charge from source to drain", x: "Electrons per cm² along the channel. In saturation the charge collapses near the drain (pinch-off).", eq: "q(x)² + q(x) = i<sub>f</sub> − (x/L)(i<sub>f</sub> − i<sub>r</sub>),&nbsp; Q<sub>i</sub> = 2nC<sub>ox</sub>U<sub>T</sub>·q" },
     { id: "a1", chip: "g_m/I_D", s: "fom", d: "an", dn: "analog", t: "Transconductance efficiency", x: "g_m/I_D vs V_G: highest in weak inversion (≈ 1/(nU_T)), lower in strong inversion. Analog designers bias on this curve.", eq: "g<sub>m</sub>/I<sub>D</sub> = ∂ ln I<sub>D</sub>/∂V<sub>G</sub> ≤ 1/(nU<sub>T</sub>)" },
     { id: "a2", chip: "I_on–I_off", s: "fom", d: "an", dn: "trade-off", t: "Speed vs leakage with back bias", x: "Each point is a V_BB from −3 to +3 V. Forward bias moves right (more drive, more leakage); reverse bias moves left.", eq: "I<sub>on</sub> = I<sub>D</sub>(V<sub>DD</sub>, V<sub>DD</sub>),&nbsp; I<sub>off</sub> = I<sub>D</sub>(0, V<sub>DD</sub>) ∝ 10<sup>−V<sub>t</sub>/SS</sup>" },
   ],
-  foot: "Model: EKV-style charge-based current with V_t0 = 0.45 V, n = 1.22, body factor γ = 70 mV/V, DIBL = 70 mV/V, mobility degradation θ = 1.4 V⁻¹, CLM λ = 0.12 V⁻¹, V_t drift −0.9 mV/K and µ ∝ T^−1.5. W = 1 µm, L = 30 nm. Illustrative, not from a PDK.",
+  foot: "Model: EKV-style charge-based current with V_t0 = 0.45 V, n = 1.22, constant body factor γ = 70 mV/V (the Poisson solver gives about 50 mV/V under reverse and 95 mV/V under forward bias, because the electron layer moves), DIBL = 70 mV/V, mobility degradation θ = 1.4 V⁻¹, CLM λ = 0.12 V⁻¹, V_t drift −0.9 mV/K and µ ∝ T^−1.5. W = 1 µm, L = 30 nm. One device covers −3…+3 V here; a real chip picks the well type for one direction, because the well junctions limit the other. Illustrative, not from a PDK.",
   sim(st) {
     const p = params(st);
     const R = { p };
@@ -201,15 +207,17 @@ const bench = {
     R.cmp = [-2, 0, 2].map((bb) => map(VGs, (v) => Id(v, st.VD, params({ ...st, VBB: bb }))));
     R.vt = vtCC(p, st.VD);
     R.ss = ssAt(p);
-    const h = 1e-3;
+    const h = 1e-3, VDg = Math.max(st.VD, h); // at V_D = 0 use the V_D → 0 limit of g_m/I_D
     R.gm = (Id(st.VG + h, st.VD, p) - Id(st.VG - h, st.VD, p)) / (2 * h);
-    R.gds = (Id(st.VG, st.VD + h, p) - Id(st.VG, Math.max(0, st.VD - h), p)) / (2 * h);
+    const lo = Math.max(0, st.VD - h);
+    R.gds = (Id(st.VG, st.VD + h, p) - Id(st.VG, lo, p)) / (st.VD + h - lo);
     R.vds = linspace(0, 1.1, 111);
     R.fam = [0.4, 0.55, 0.7, 0.85, 1.0, 1.1].map((vg) => ({ vg, y: map(R.vds, (vd) => Id(vg, vd, p)) }));
     R.cur = map(R.vds, (vd) => Id(st.VG, vd, p));
     R.vbb = linspace(-3, 3, 61);
     R.vtb = map(R.vbb, (bb) => vtCC(params({ ...st, VBB: bb }), st.VD));
-    R.gmid = map(VGs, (v) => { const a = Id(v + h, st.VD, p), b = Id(v - h, st.VD, p); return Math.log(a / b) / (2 * h); });
+    R.gmid = map(VGs, (v) => { const a = Id(v + h, VDg, p), b = Id(v - h, VDg, p); return Math.log(a / b) / (2 * h); });
+    R.gmidNow = Math.log(Id(st.VG + h, VDg, p) / Id(st.VG - h, VDg, p)) / (2 * h);
     const VDD = 0.9;
     R.ion = map(R.vbb, (bb) => Id(VDD, VDD, params({ ...st, VBB: bb })));
     R.ioff = map(R.vbb, (bb) => Id(0, VDD, params({ ...st, VBB: bb })));
@@ -222,7 +230,8 @@ const bench = {
     const qs = qOf(iF), qd = qOf(iR), ks = qs * qs + qs, kd = qd * qd + qd;
     R.xc = linspace(0, 1, 101);
     R.qi = map(R.xc, (xx) => (2 * p.n * P.Cox * p.Ut * qOf(ks - xx * (ks - kd))) / 1.602e-19);
-    R.region = st.VG < R.vt ? "Sub-threshold" : st.VD < (st.VG - R.vt) / p.n ? "Linear" : "Saturation";
+    R.region = regionOf(st.VG, st.VD, R.vt, p.n);
+    R.region = R.region[0].toUpperCase() + R.region.slice(1);
     return R;
   },
   render(R, api) {
@@ -237,7 +246,7 @@ const bench = {
       series: [...R.cmp.map((y) => ({ x: VGs, y, color: C.muted, w: 1, dash: [3, 3] })), { x: VGs, y: R.idg, color: C.ph, w: 2.2 }],
       vlines: [{ x: R.vt, color: C.ph, dash: [2, 3], label: "V_t" }], points: [{ x: st.VG, y: Math.max(R.id, 1e-13), color: C.ink }] });
     api.eqv("tp1", `V_t = ${f(R.vt, 3)} V, n = ${p.n}, SS = ${R.ss.toFixed(1)} mV/dec → I_D = ${fSI(R.id, "A")}`);
-    api.ro("tp1", [["V_G", fmtV(st.VG)], ["I_D", fSI(R.id, "A")], ["log I_D", Math.log10(R.id).toFixed(2)], ["SS", R.ss.toFixed(1) + " mV/dec"]]);
+    api.ro("tp1", [["V_G", fmtV(st.VG)], ["I_D", fSI(R.id, "A")], ["log I_D", R.id > 0 ? f(Math.log10(R.id), 2) : "—"], ["SS", R.ss.toFixed(1) + " mV/dec"]]);
     // TP2
     api.plot("tp2", { xmin: 0, xmax: 1.1, ymin: 0, xlabel: "V_D (V)", ylabel: "I_D (mA)",
       series: [...R.fam.map((c) => ({ x: R.vds, y: map(c.y, (v) => v * 1e3), color: C.muted, w: 1 })), { x: R.vds, y: map(R.cur, (v) => v * 1e3), color: C.rf, w: 2.2 }],
@@ -248,16 +257,16 @@ const bench = {
     // TP3
     api.plot("tp3", { xmin: -3, xmax: 3, xlabel: "V_BB (V)", ylabel: "V_t (V)", series: [{ x: R.vbb, y: R.vtb, color: C.dc, w: 2.2 }],
       points: [{ x: st.VBB, y: R.vt, color: C.ink }], hlines: [{ y: 0.45, color: C.muted, dash: [2, 3], label: "V_t0" }] });
-    api.eqv("tp3", `V_t = 0.45 − ${P.gamma}·(${f(st.VBB, 1)}) − ${P.dibl}·${f(st.VD, 2)} + ΔV_t(T) ≈ ${f(R.vt, 3)} V`);
-    api.ro("tp3", [["V_BB", fmtV(st.VBB)], ["Body factor", P.gamma * 1000 + " mV/V"], ["ΔV_t", (f(-P.gamma * st.VBB * 1000, 0)) + " mV"], ["Mode", st.VBB > 0.05 ? "forward (FBB)" : st.VBB < -0.05 ? "reverse (RBB)" : "none"]]);
+    api.eqv("tp3", `V_t = 0.45 − ${P.gamma}·(${f(st.VBB, 1)}) − ${P.dibl}·${f(st.VD, 2)} + ΔV_t(T) = ${f(p.Vt - p.dibl * st.VD, 3)} V in the EKV law; read at 100 nA·W/L it is ${f(R.vt, 3)} V`);
+    api.ro("tp3", [["V_BB", fmtV(st.VBB)], ["Body factor", (P.gamma * 1000).toFixed(0) + " mV/V"], ["ΔV_t", (f(-P.gamma * st.VBB * 1000, 0)) + " mV"], ["Mode", st.VBB > 0.05 ? "forward (FBB)" : st.VBB < -0.05 ? "reverse (RBB)" : "none"]]);
     // TP4
     api.plot("tp4", { xmin: 0, xmax: 1, ymin: 0, xlabel: "x / L (source → drain)", ylabel: "Q_i/q (10¹² cm⁻²)", series: [{ x: R.xc, y: map(R.qi, (v) => v / 1e12), color: C.ph, w: 2.2, fill: C.ph }] });
     api.eqv("tp4", `source: ${(R.qi[0] / 1e12).toFixed(2)}×10¹² cm⁻², drain: ${(R.qi[100] / 1e12).toFixed(3)}×10¹² cm⁻²`);
     api.ro("tp4", [["At source", (R.qi[0]).toExponential(1) + " cm⁻²"], ["At drain", (R.qi[100]).toExponential(1) + " cm⁻²"], ["Drain/source", (R.qi[100] / Math.max(R.qi[0], 1)).toFixed(2)], ["Pinch-off", R.qi[100] < 0.15 * R.qi[0] ? "yes" : "no"]]);
     // A1
     api.plot("a1", { xmin: -0.2, xmax: 1.1, ymin: 0, xlabel: "V_G (V)", ylabel: "g_m/I_D (V⁻¹)", series: [{ x: VGs, y: R.gmid, color: C.ink, w: 2 }],
-      hlines: [{ y: 1 / (p.n * p.Ut), color: C.muted, dash: [3, 3], label: "1/(nU_T)" }], points: [{ x: st.VG, y: R.gm / R.id, color: C.ph }] });
-    api.ro("a1", [["g_m/I_D now", (R.gm / R.id).toFixed(1) + " V⁻¹"], ["Weak-inversion limit", (1 / (p.n * p.Ut)).toFixed(1) + " V⁻¹"]]);
+      hlines: [{ y: 1 / (p.n * p.Ut), color: C.muted, dash: [3, 3], label: "1/(nU_T)" }], points: [{ x: st.VG, y: R.gmidNow, color: C.ph }] });
+    api.ro("a1", [["g_m/I_D now", R.gmidNow.toFixed(1) + " V⁻¹"], ["Weak-inversion limit", (1 / (p.n * p.Ut)).toFixed(1) + " V⁻¹"]]);
     // A2
     api.plot("a2", { xlog: true, ylog: true, xmin: 1e-5, xmax: 3e-3, ymin: 1e-13, ymax: 1e-6, xlabel: "I_on (A)", ylabel: "I_off (A)",
       series: [{ x: R.ion, y: R.ioff, color: C.dc, w: 2 }], points: [{ x: R.ionNow, y: R.ioffNow, color: C.ink, label: "V_BB = " + f(st.VBB, 1) + " V" }] });

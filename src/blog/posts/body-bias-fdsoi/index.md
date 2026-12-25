@@ -10,13 +10,16 @@ In a bulk MOSFET the substrate is a nuisance: biasing it shifts the threshold vo
 
 ## A capacitive divider
 
-The channel is a silicon film only $t_{Si} \approx 7$ nm thick. It is coupled to the front gate through the gate oxide ($C_{ox}$) and to the back plane through the buried oxide ($C_{BOX}$). Because the film is fully depleted, both gates see the same charge and the threshold shift is set by a capacitive divider:
+The channel is a layer of electrons inside a silicon film only $t_{Si} \approx 7$ nm thick, at a depth $x_c$ below the gate oxide. Above it sit the gate oxide and a slice of film; below it sit the rest of the film and the buried oxide. The film is fully depleted, so both gates act on the same electrons. To keep their number constant, any extra charge from the back gate has to be cancelled by the front gate, and the threshold shift is set by a capacitive divider:
 
 $$
-\Delta V_t \approx -\frac{C_{Si}\,C_{BOX}}{C_{ox}\,(C_{Si} + C_{BOX})}\,V_{BB} \;=\; -\gamma\,V_{BB}
+\Delta V_t \approx -\gamma\,V_{BB}, \qquad
+\gamma = \frac{C_{back}}{C_{front}} = \frac{t_{ox} + \frac{\varepsilon_{ox}}{\varepsilon_{Si}}\,x_c}{t_{BOX} + \frac{\varepsilon_{ox}}{\varepsilon_{Si}}\,(t_{Si} - x_c)}
 $$
 
-With a 1.2 nm equivalent oxide, a 7 nm film and a 25 nm BOX, $\gamma$ comes out around 70–85 mV/V. A ±3 V back bias therefore moves $V_t$ by about ±0.25 V, more than enough to switch a circuit between a *turbo* mode and a *sleep* mode.
+With a 1.2 nm equivalent oxide, a 7 nm film, a 25 nm BOX and electrons about 2 nm deep, $\gamma \approx 1.87/26.7 \approx 70$ mV/V. A ±3 V back bias therefore moves $V_t$ by about ±0.21 V, enough to switch a circuit between a *turbo* mode and a *sleep* mode.
+
+The constant $\gamma$ is an average. In the Poisson solver below, reverse bias pushes the electrons against the gate oxide ($\gamma \approx 50$ mV/V) and forward bias draws them toward the BOX ($\gamma \approx 95$ mV/V). Putting the channel exactly at the gate oxide ($x_c = 0$) would give only 44 mV/V.
 
 ## See it
 
@@ -38,3 +41,8 @@ The bench's *I_on–I_off* card shows the whole trade-off as $V_{BB}$ sweeps fro
 
 - Open the [FD-SOI MOSFET device page](/devices/fdsoi-mosfet/) for both simulations.
 - The [technology overview](/technologies/cmos/) lists the other CMOS devices.
+
+## Sources
+
+- B. Nikolić et al., [Circuit Design in Nanoscale FDSOI Technologies](https://core.ac.uk/download/357406873.pdf), MIEL 2014: 7 nm film, 25 nm BOX, body effect of about 60–80 mV/V.
+- H. Bohuslavskyi et al., [Cryogenic characterization of 28 nm FD-SOI ring oscillators](https://arxiv.org/pdf/1903.06021): 85 mV/V with a 25 nm BOX and a 1.55 nm equivalent oxide, body bias from −3 to +3 V.
