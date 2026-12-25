@@ -2,6 +2,7 @@ import { HtmlBasePlugin } from "@11ty/eleventy";
 import { feedPlugin } from "@11ty/eleventy-plugin-rss";
 import { eleventyImageTransformPlugin } from "@11ty/eleventy-img";
 import markdownItKatexModule from "@vscode/markdown-it-katex";
+import katex from "katex";
 import { structuredData, jsonForScript } from "./src/_includes/structured-data.js";
 import site from "./src/_data/site.json" with { type: "json" };
 
@@ -11,7 +12,8 @@ export default function (eleventyConfig) {
   const isBuild = process.env.ELEVENTY_RUN_MODE === "build";
 
   // ---------- markdown: KaTeX maths ($…$ and $$…$$) ----------
-  eleventyConfig.amendLibrary("md", (md) => md.use(markdownItKatex, { throwOnError: false }));
+  // `katex` is passed in so that the HTML and katex.min.css (copied below) come from the same version
+  eleventyConfig.amendLibrary("md", (md) => md.use(markdownItKatex, { katex, throwOnError: false }));
 
   // ---------- plugins ----------
   eleventyConfig.addPlugin(HtmlBasePlugin);
