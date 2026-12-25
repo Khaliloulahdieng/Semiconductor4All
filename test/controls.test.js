@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DEVICES, loadDevice, stateOf } from "./helpers.js";
 import { decodeState, encodeState, formatHash, initialState, parseHash, presetState } from "../src/assets/js/lib/controls.js";
-import { csvOf } from "../src/assets/js/lib/plot.js";
+import { csvOf, fmt } from "../src/assets/js/lib/plot.js";
 
 const GROUPS = [
   { items: [
@@ -80,4 +80,10 @@ test("CSV: curves with their own x, a second plot, eye diagrams, no curve", () =
   assert.equal(csvOf([{ xlabel: "t", ylabel: "v", series: [{ x: [0], y: [1] }] }, undefined, { xlabel: "f", ylabel: "S", series: [{ x: [9], y: [8] }] }]), "t,v,f,S\r\n0,1,9,8\r\n");
   assert.equal(csvOf([{ xlabel: "t", ylabel: "v", series: [{ segs: [[[0, 1], [2, 3]], [[0], [4]]] }] }]), "t,v,trace\r\n0,2,1\r\n1,3,1\r\n0,4,2\r\n");
   assert.equal(csvOf([{ xlabel: "t", series: [] }]), "\r\n");
+});
+
+test("axis numbers: neighbouring ticks never read the same", () => {
+  assert.deepEqual([10000, 12000, 14000].map(fmt), ["10000", "12000", "14000"]);
+  assert.deepEqual([0.002, 0.0025, 0.003].map(fmt), ["2e-3", "2.5e-3", "3e-3"]);
+  assert.deepEqual([0, 0.05, -1.5, 1e5].map(fmt), ["0", "0.05", "-1.5", "1e+5"]);
 });

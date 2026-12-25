@@ -19,8 +19,8 @@ export function niceStep(r) {
 export function fmt(v) {
   const a = Math.abs(v);
   if (a < 1e-12) return "0";
-  if (a >= 1e4 || a < 0.01) return v.toExponential(0);
-  return String(+v.toPrecision(3));
+  const r = +v.toPrecision(3);
+  return a >= 1e5 || a < 0.01 ? r.toExponential() : String(r);
 }
 const sup = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
 const pow10 = (e) => (e === 0 ? "1" : e === 1 ? "10" : "10" + String(e).split("").map((ch) => sup[ch]).join(""));
@@ -92,14 +92,21 @@ export function plot(cv, o) {
       for (let k = Math.ceil(ymin / ys - 1e-9); k * ys <= ymax + ys * 1e-6; k++) { const v = k * ys, py = Math.round(Y(v)) + 0.5; c.beginPath(); c.moveTo(m.l, py); c.lineTo(m.l + pw, py); c.stroke(); c.fillText(fmt(v), m.l - 5, py); }
     }
     c.textBaseline = "alphabetic"; c.textAlign = "left"; c.fillText(o.ylabel || "", 4, 12);
-    c.textAlign = "right"; c.fillText(o.xlabel ? o.xlabel + " →" : "", w - m.r, 12);
+    // a long x label is squeezed rather than drawn over the y label
+    c.textAlign = "right"; if (o.xlabel) c.fillText(o.xlabel + " →", w - m.r, 12, Math.max(40, w - m.r - 12 - c.measureText(o.ylabel || "").width));
   }
   c.save(); c.beginPath(); c.rect(m.l, m.t, pw, ph); c.clip();
+  // text that starts (or, with align "right", ends) at x, moved sideways when the plot edge would cut it
+  const inPlot = (text, x, y, align = "left") => {
+    const tw = c.measureText(text).width, x0 = align === "right" ? x - tw : align === "center" ? x - tw / 2 : x;
+    c.textAlign = "left"; c.fillText(text, Math.max(m.l + 2, Math.min(x0, m.l + pw - tw - 2)), y);
+  };
   for (const b of o.hbands || []) { c.globalAlpha = b.a || 0.1; c.fillStyle = b.color; const y0 = Y(b.y0), y1 = Y(b.y1); c.fillRect(m.l, Math.min(y0, y1), pw, Math.abs(y1 - y0)); c.globalAlpha = 1; }
+  const yTag = o.legend ? m.t + ph - 13 : m.t + 3; // names of bands and vertical lines leave the top row to the legend
   for (const b of o.vbands || []) {
     c.globalAlpha = b.a || 0.12; c.fillStyle = b.color; const x0 = X(b.x0), x1 = X(b.x1);
     c.fillRect(Math.min(x0, x1), m.t, Math.max(2, Math.abs(x1 - x0)), ph); c.globalAlpha = 1;
-    if (b.label && !small) { c.fillStyle = C.muted; c.font = '10px "IBM Plex Mono", monospace'; c.textAlign = "center"; c.textBaseline = "top"; c.fillText(b.label, (x0 + x1) / 2, m.t + 3); }
+    if (b.label && !small) { c.fillStyle = C.muted; c.font = '10px "IBM Plex Mono", monospace'; c.textBaseline = "top"; inPlot(b.label, (x0 + x1) / 2, yTag, "center"); }
   }
   for (const l of o.hlines || []) {
     c.strokeStyle = l.color; c.lineWidth = l.w || 1; c.setLineDash(l.dash || [4, 3]); const py = Y(l.y);
@@ -109,7 +116,7 @@ export function plot(cv, o) {
   for (const l of o.vlines || []) {
     c.strokeStyle = l.color; c.lineWidth = l.w || 1; c.setLineDash(l.dash || [4, 3]); const px = X(l.x);
     c.beginPath(); c.moveTo(px, m.t); c.lineTo(px, m.t + ph); c.stroke(); c.setLineDash([]);
-    if (l.label) { c.fillStyle = l.color; c.font = '10px "IBM Plex Mono", monospace'; c.textAlign = "left"; c.textBaseline = "top"; c.fillText(l.label, px + 3, m.t + 3); }
+    if (l.label) { c.fillStyle = l.color; c.font = '10px "IBM Plex Mono", monospace'; c.textBaseline = "top"; const over = px + 5 + c.measureText(l.label).width > m.l + pw; inPlot(l.label, over ? px - 3 : px + 3, yTag, over ? "right" : "left"); }
   }
   for (const s of o.series) {
     const arr = s.segs || [[s.x, s.y]];
@@ -142,14 +149,14 @@ export function plot(cv, o) {
     c.fillStyle = p.color; c.strokeStyle = C.panel; c.lineWidth = 1.5;
     c.beginPath(); c.moveTo(px, py - 6); c.lineTo(px + 6, py); c.lineTo(px, py + 6); c.lineTo(px - 6, py); c.closePath(); c.fill(); c.stroke();
     if (p.label) {
-      const right = px > m.l + pw * 0.65;
-      c.fillStyle = p.color; c.font = '10px "IBM Plex Mono", monospace'; c.textAlign = right ? "right" : "left"; c.textBaseline = "bottom";
-      c.fillText(p.label, right ? px - 8 : px + 8, py - 3);
+      c.fillStyle = p.color; c.font = '10px "IBM Plex Mono", monospace'; c.textBaseline = "bottom";
+      const right = px > m.l + pw * 0.65 || px + 10 + c.measureText(p.label).width > m.l + pw;
+      inPlot(p.label, right ? px - 8 : px + 8, py - 3, right ? "right" : "left");
     }
   }
   for (const t of o.labels || []) {
     c.fillStyle = t.color || C.muted; c.font = (t.bold ? "600 " : "") + '10.5px "IBM Plex Mono", monospace';
-    c.textAlign = t.align || "left"; c.textBaseline = t.base || "middle"; c.fillText(t.text, X(t.x) + (t.dx || 0), Y(t.y) + (t.dy || 0));
+    c.textBaseline = t.base || "middle"; inPlot(t.text, X(t.x) + (t.dx || 0), Y(t.y) + (t.dy || 0), t.align);
   }
   if (o.cursor !== undefined) {
     c.strokeStyle = C.muted; c.globalAlpha = 0.6; c.lineWidth = 1; c.setLineDash([2, 3]); const px = X(o.cursor);
@@ -157,13 +164,16 @@ export function plot(cv, o) {
   }
   if (o.legend && !small) {
     c.font = '10px "IBM Plex Mono", monospace'; c.textAlign = "left"; c.textBaseline = "middle";
-    let lx2 = m.l + 8; const ly2 = m.t + 10;
+    let lx2 = m.l + 8, ly2 = m.t + 10;
     for (const s of o.series) {
       if (!s.label) continue;
+      const tw = c.measureText(s.label).width;
+      if (lx2 > m.l + 8 && lx2 + 18 + tw > m.l + pw) { lx2 = m.l + 8; ly2 += 13; } // next line when the row is full
+      c.fillStyle = C.sunk; c.globalAlpha = 0.8; c.fillRect(lx2 - 3, ly2 - 6, tw + 24, 12); c.globalAlpha = 1; // readable over the curves
       c.strokeStyle = s.color; c.lineWidth = 2; c.setLineDash(s.dash || []);
       c.beginPath(); c.moveTo(lx2, ly2); c.lineTo(lx2 + 14, ly2); c.stroke(); c.setLineDash([]);
       c.fillStyle = C.ink; c.fillText(s.label, lx2 + 18, ly2);
-      lx2 += 26 + c.measureText(s.label).width;
+      lx2 += 26 + tw;
     }
   }
   c.restore();

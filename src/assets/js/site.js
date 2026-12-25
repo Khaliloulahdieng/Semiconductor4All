@@ -12,6 +12,9 @@ document.querySelector(".theme-btn")?.addEventListener("click", () => {
   window.dispatchEvent(new CustomEvent("s4a:theme"));
 });
 
+// the canvases read their colours when drawn, so they must redraw when the system theme changes too
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => window.dispatchEvent(new CustomEvent("s4a:theme")));
+
 const tabs = [...document.querySelectorAll(".sim-tabs [role=tab]")];
 function selectTab(btn, { focus = false, fromUrl = false } = {}) {
   for (const t of tabs) {

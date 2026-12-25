@@ -44,7 +44,7 @@ export function decodeState(groups, query, presets = []) {
     } else if (it.type === "check") {
       if (raw === "1" || raw === "0") st[it.id] = raw === "1";
     } else if (raw !== "" && Number.isFinite(+raw)) {
-      const known = [it.value, ...presets.map((p) => p.set[it.id])].includes(+raw);
+      const known = [it.value, ...presets.map((p) => p.set?.[it.id])].includes(+raw);
       st[it.id] = known ? +raw : snap(+raw, it);
     }
   }

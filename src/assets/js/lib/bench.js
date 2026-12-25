@@ -27,12 +27,21 @@ export function mountBench(host, def, opts = {}) {
     (def.animated ? `<button type="button" data-run>${st.run ? "Pause" : "Run"}</button>` : "");
   host.appendChild(bar);
 
-  const panel = buildPanel(host, def.controls, st, () => { changed(); opts.onChange?.(); }, def.presets, opts.link);
+  const panel = buildPanel(host, def.controls, st, () => { changed(); announce(); opts.onChange?.(); }, def.presets, opts.link);
 
   const status = document.createElement("div");
   status.className = "status";
-  status.setAttribute("aria-live", "polite");
   host.appendChild(status);
+  // Screen readers hear the status strip once the controls have settled, not at every step of a slider or frame.
+  const live = document.createElement("p");
+  live.className = "sr";
+  live.setAttribute("role", "status");
+  host.appendChild(live);
+  let liveTimer = 0;
+  function announce() {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => { live.textContent = [...status.children].map((d) => [...d.children].map((e) => e.textContent).join(" ")).join(", "); }, 1000);
+  }
 
   // schematic
   const sch = document.createElement("section");
@@ -103,6 +112,8 @@ export function mountBench(host, def, opts = {}) {
     const el = host.querySelector(`.card[data-tp="${n}"]`);
     if (!el) return;
     el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    el.tabIndex = -1; // the keyboard continues from the card, not from the schematic
+    el.focus({ preventScroll: true });
     el.classList.add("flash");
     setTimeout(() => el.classList.remove("flash"), 1200);
   }

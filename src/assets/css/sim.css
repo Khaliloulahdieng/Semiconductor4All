@@ -21,6 +21,8 @@
 .sim-bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 .sim-bar p{margin:0;color:var(--muted);max-width:80ch}
 
+.sim .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
 /* front panel */
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px}
 .fp{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
@@ -42,8 +44,9 @@
 
 /* status strip */
 .status{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.status .lbl{text-transform:none;letter-spacing:.02em} /* symbols and units: V_π, β, mV must keep their case */
 .status div{background:var(--panel);padding:9px 12px;min-width:0}
-.status b{display:block;font:500 15px var(--f-mono);font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status b{display:block;font:500 15px var(--f-mono);font-variant-numeric:tabular-nums;margin-top:2px;overflow-wrap:break-word}
 .good{color:var(--ok)} .warn{color:var(--bad)}
 
 /* schematic */
@@ -76,6 +79,7 @@
 .schem .tp:hover .dot,.schem .tp.hot .dot,.schem .tp:focus-visible .dot{fill:var(--opt);r:15}
 .schem .tp:focus-visible .dot{stroke:var(--ink)}
 .schem .tp:focus{outline:none}
+.card:focus:not(:focus-visible){outline:none}
 
 /* probe cards */
 .grp{display:flex;flex-direction:column;gap:10px}
@@ -87,7 +91,7 @@
 .card.hot{border-color:var(--opt)}
 .card.flash{border-color:var(--opt);box-shadow:0 0 0 3px color-mix(in srgb,var(--opt) 30%,transparent)}
 .card header{display:flex;gap:8px;align-items:center}
-.card header h3{flex:1;min-width:0;font-size:16px}
+.card header h2,.card header h3{flex:1;min-width:0;font-size:16px}
 .chip{font:500 11px var(--f-mono);padding:2px 7px;border-radius:3px;color:var(--panel);background:var(--muted);white-space:nowrap}
 .dom{font:400 10.5px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
 .d-opt{background:var(--opt)} .d-rf{background:var(--rf)} .d-dc{background:var(--dc)} .d-th{background:var(--heat)} .d-ph{background:var(--ph)} .d-an{background:var(--ink)} .d-ok{background:var(--ok)}
@@ -106,7 +110,7 @@
 .ro{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:4px 10px;margin:2px 0 0}
 .ro div{min-width:0}
 .ro dt{font-size:11px;color:var(--muted)}
-.ro dd{margin:0;font:500 13px var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro dd{margin:0;font:500 13px var(--f-mono);font-variant-numeric:tabular-nums;overflow-wrap:break-word}
 .sim button.csv{align-self:flex-end;margin-top:auto;font:500 11px var(--f-mono);min-height:24px;padding:2px 6px}
 .foot{color:var(--muted);font-size:12.5px;max-width:90ch;margin:0}
 

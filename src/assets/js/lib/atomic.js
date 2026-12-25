@@ -49,7 +49,7 @@ export function mountAtomic(host, def, opts = {}) {
   main.className = "atom-main";
   main.innerHTML = `
     <article class="card">
-      <header><span class="chip d-ph">X-SEC</span><h3>Cross-section</h3><span class="dom">atomic view</span></header>
+      <header><span class="chip d-ph">X-SEC</span><h2>Cross-section</h2><span class="dom">atomic view</span></header>
       <canvas class="xsec" style="--ar:${def.aspect || "16/10"}" role="img" aria-label="Device cross-section with carriers"></canvas>
       <div class="legend">
         <span><i class="dot" style="background:var(--e)"></i>free electron</span>
@@ -62,10 +62,10 @@ export function mountAtomic(host, def, opts = {}) {
       <p class="desc lens-cap"></p>
     </article>
     <article class="card">
-      <header><span class="chip d-an">${def.plotChip || "BANDS"}</span><h3>${def.plotTitle || "Energy along the cut"}</h3><span class="dom">${def.plotDom || "1D Poisson"}</span></header>
-      <div class="cuts"><span class="lbl">Cut</span>${def.cuts.map((c) => `<button type="button" data-cut="${c.id}">${c.label}</button>`).join("")}</div>
+      <header><span class="chip d-an">${def.plotChip || "BANDS"}</span><h2>${def.plotTitle || "Energy along the cut"}</h2><span class="dom">${def.plotDom || "1D Poisson"}</span></header>
+      <div class="cuts" role="group" aria-label="Cut"><span class="lbl">Cut</span>${def.cuts.map((c) => `<button type="button" data-cut="${c.id}">${c.label}</button>`).join("")}</div>
       <div class="seg" role="group" aria-label="Plot">${VIEWS.map(([v, l]) => `<button type="button" data-view="${v}">${l}</button>`).join("")}</div>
-      <canvas class="bandcv" role="img" aria-label="Energy band diagram"></canvas>
+      <canvas class="bandcv" role="img" aria-label="${def.plotTitle || "Energy band diagram"}"></canvas>
       <div class="legend band-legend"></div>
       <dl class="ro"></dl>
     </article>`;
@@ -210,11 +210,13 @@ export function mountAtomic(host, def, opts = {}) {
     c.textBaseline = "middle";
     for (const l of SC.labels || []) {
       c.font = (l.bold ? "600 " : "") + (l.size || 11) + 'px "IBM Plex Sans", sans-serif';
-      c.textAlign = l.align || "center"; c.fillStyle = C[l.color] || l.color || C.ink; c.fillText(l.text, X(l.x), Y(l.y));
+      c.textAlign = l.align || "center"; c.fillStyle = C[l.color] || l.color || C.ink;
+      c.strokeStyle = C.panel; c.lineWidth = 3; c.lineJoin = "round"; c.globalAlpha = 0.8; c.strokeText(l.text, X(l.x), Y(l.y)); c.globalAlpha = 1; // halo: readable over the carriers
+      c.fillText(l.text, X(l.x), Y(l.y));
     }
     for (const tm of SC.terminals || []) {
       c.font = '600 11px "IBM Plex Mono", monospace'; const tw = c.measureText(tm.text).width + 12;
-      const px = X(tm.x), py = Y(tm.y);
+      const px = Math.min(Math.max(X(tm.x), tw / 2 + 1), w - tw / 2 - 1), py = Math.min(Math.max(Y(tm.y), 11), h - 11);
       c.fillStyle = C.ink; c.beginPath(); c.roundRect ? c.roundRect(px - tw / 2, py - 10, tw, 20, 4) : c.rect(px - tw / 2, py - 10, tw, 20); c.fill();
       c.fillStyle = C.panel; c.textAlign = "center"; c.fillText(tm.text, px, py + 0.5);
     }
@@ -259,7 +261,7 @@ export function mountAtomic(host, def, opts = {}) {
       const sp = 34, cols = Math.ceil(w / sp) + 1, rows = Math.ceil(h / sp) + 1, ox = (w - (cols - 1) * sp) / 2, oy = (h - (rows - 1) * sp) / 2;
       const host = m === "ge" ? "Ge" : m === "sic" ? "SiC" : m === "gan" ? "Ga" : "Si";
       const dType = dop[0] === "n" ? "n" : dop[0] === "p" ? "p" : "i";
-      const dopSym = dType === "n" ? (m === "ge" ? "P" : "P") : "B";
+      const dopSym = m === "sic" ? (dType === "n" ? "N" : "Al") : dType === "n" ? "P" : "B";
       const heavy = dop.endsWith("+");
       // bonds (double lines, as in textbook 2D lattice)
       c.strokeStyle = C.edge; c.lineWidth = 1;
@@ -296,8 +298,8 @@ export function mountAtomic(host, def, opts = {}) {
         const px = ox + i * sp + sp / 2, py = oy + j * sp - 2;
         c.strokeStyle = C.h; c.lineWidth = 2; c.beginPath(); c.arc(px, py, 3.8, 0, 6.283); c.stroke();
       }
-      const words = { n: `n-type: donor atoms (P) give one electron each to the conduction band`, p: `p-type: acceptor atoms (B) take an electron from a bond, leaving a mobile hole`, i: "intrinsic: almost no free carriers at room temperature" };
-      lensCap.textContent = `${MATNAME[m]} lattice · ${words[dType]}` + (pr.dep ? ". Here the region is depleted: the dopant ions stay, their free carriers have been swept out." : pr.e > 0.55 && dType !== "n" ? ". Here the gate/field has drawn in an electron layer (inversion)." : ".");
+      const words = { n: `n-type: donor atoms (${dopSym}) give one electron each to the conduction band`, p: `p-type: acceptor atoms (${dopSym}) take an electron from a bond, leaving a mobile hole`, i: "intrinsic: almost no free carriers at room temperature" };
+      lensCap.textContent = `${MATNAME[m]} lattice · ${words[dType]}` + (pr.dep ? (dType === "i" ? ". Here the field sweeps out any free carrier." : ". Here the region is depleted: the dopant ions stay, their free carriers have been swept out.") : pr.e > 0.55 && dType !== "n" ? ". Here the gate/field has drawn in an electron layer (inversion)." : ".");
     } else if (m === "metal" || m === "poly") {
       const sp = 26;
       for (let i = 0; i * sp < w + sp; i++) for (let j = 0; j * sp < h + sp; j++) {
@@ -320,8 +322,9 @@ export function mountAtomic(host, def, opts = {}) {
       if (m === "trap") for (let k = 0; k < 7; k++) { c.strokeStyle = C.bad; c.lineWidth = 1.5; const px = r() * w, py = r() * h; c.beginPath(); c.moveTo(px - 4, py - 4); c.lineTo(px + 4, py + 4); c.moveTo(px + 4, py - 4); c.lineTo(px - 4, py + 4); c.stroke(); }
       lensCap.textContent = m === "trap" ? "Trap-rich polysilicon: grain boundaries full of defect states (×) that capture any free carrier, so this layer stays insulating." : `${MATNAME[m]}: an amorphous Si–O network (O in red). Wide band gap (~9 eV): no free carriers, it only transmits the electric field.`;
     }
-    c.fillStyle = C.muted; c.font = '10px "IBM Plex Mono", monospace'; c.textAlign = "left"; c.textBaseline = "top";
-    c.fillText(lensPinned ? "lens pinned · click to release" : "hover the cross-section · click to pin", 6, 4);
+    c.font = '10px "IBM Plex Mono", monospace'; c.textAlign = "left"; c.textBaseline = "top";
+    const hint = lensPinned ? "lens pinned · click to release" : "hover the cross-section · click to pin", hw = c.measureText(hint).width;
+    c.fillStyle = C.sunk; c.fillRect(0, 0, hw + 12, 18); c.fillStyle = C.muted; c.fillText(hint, 6, 4);
   }
 
   // ---------- band diagram ----------

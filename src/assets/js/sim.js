@@ -54,6 +54,7 @@ function watchVisibility(el, inst) {
   });
   window.addEventListener("s4a:theme", () => inst.refresh());
   window.addEventListener("resize", () => inst.refresh());
+  document.fonts?.addEventListener("loadingdone", () => inst.refresh()); // canvas text drawn before its font arrived
 }
 
 const sims = [...document.querySelectorAll(".sim[data-sim]")];
