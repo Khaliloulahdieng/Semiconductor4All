@@ -145,7 +145,7 @@ const atomic = {
   },
   readouts(S, st) {
     const p = S.p;
-    return [["Sheet electrons", (S.fs.ns).toExponential(1) + " cm⁻²"], ["Electron centroid", S.fs.yc.toFixed(1) + " nm below oxide"], ["V_t at this V_D", f(S.vt, 3) + " V"],
+    return [["Sheet electrons", (S.fs.ns).toExponential(1) + " cm⁻²"], ["Centroid below oxide", S.fs.yc.toFixed(1) + " nm"], ["V_t at this V_D", f(S.vt, 3) + " V"],
       ["I_D (W = 1 µm)", fSI(S.id, "A")], ["Region", regionOf(st.VG, st.VD, S.vt, p.n)]];
   },
   foot: "Vertical cut: 1D Poisson with Boltzmann statistics (gate EOT 1.2 nm, film 7 nm undoped, BOX 25 nm, p⁺ ground plane 10¹⁸ cm⁻³), electron quasi-Fermi level of the source. Lateral cut: natural-length solution between source and drain barriers (λ = 6 nm). I<sub>D</sub>, V<sub>t</sub> and the region come from the bench's compact model. Quantum confinement is ignored. Illustrative values.",
@@ -186,7 +186,7 @@ const bench = {
   <text class="cap" x="500" y="315">back gate = p⁺ ground plane under the BOX</text>
   <text class="cap" x="580" y="140">I_D flows drain → source</text>
   <text class="lb" x="470" y="104" text-anchor="middle">FD-SOI nFET</text>
-  <text class="sub" x="470" y="236" text-anchor="middle">W = 1 µm, L = 30 nm</text>`,
+  <text class="sub" x="595" y="236" text-anchor="middle">W = 1 µm, L = 30 nm</text>`,
   },
   tps: [{ n: 1, x: 300, y: 165, label: "gate" }, { n: 2, x: 550, y: 100, label: "drain current" }, { n: 3, x: 620, y: 260, label: "back gate" }, { n: 4, x: 470, y: 180, label: "channel" }],
   sections: [{ k: "tp", t: "Test points", n: "What each instrument and the channel see right now." }, { k: "fom", t: "Figures of merit", n: "Why FD-SOI's back gate matters: speed vs leakage, set after fabrication." }],
@@ -198,7 +198,7 @@ const bench = {
     { id: "a1", chip: "g_m/I_D", s: "fom", d: "an", dn: "analog", t: "Transconductance efficiency", x: "g_m/I_D vs V_G: highest in weak inversion (≈ 1/(nU_T)), lower in strong inversion. Analog designers bias on this curve.", eq: "g<sub>m</sub>/I<sub>D</sub> = ∂ ln I<sub>D</sub>/∂V<sub>G</sub> ≤ 1/(nU<sub>T</sub>)" },
     { id: "a2", chip: "I_on–I_off", s: "fom", d: "an", dn: "trade-off", t: "Speed vs leakage with back bias", x: "Each point is a V_BB from −3 to +3 V. Forward bias moves right (more drive, more leakage); reverse bias moves left.", eq: "I<sub>on</sub> = I<sub>D</sub>(V<sub>DD</sub>, V<sub>DD</sub>),&nbsp; I<sub>off</sub> = I<sub>D</sub>(0, V<sub>DD</sub>) ∝ 10<sup>−V<sub>t</sub>/SS</sup>" },
   ],
-  foot: "Model: EKV-style charge-based current with V_t0 = 0.45 V, n = 1.22, constant body factor γ = 70 mV/V (the Poisson solver gives about 50 mV/V under reverse and 95 mV/V under forward bias, because the electron layer moves), DIBL = 70 mV/V, mobility degradation θ = 1.4 V⁻¹, CLM λ = 0.12 V⁻¹, V_t drift −0.9 mV/K and µ ∝ T^−1.5. W = 1 µm, L = 30 nm. One device covers −3…+3 V here; a real chip picks the well type for one direction, because the well junctions limit the other. Illustrative, not from a PDK.",
+  foot: "Model: EKV-style charge-based current with V_t0 = 0.45 V, n = 1.22, constant body factor γ = 70 mV/V (the Poisson solver gives about 50 mV/V under reverse and 95 mV/V under forward bias, because the electron layer moves; quantum confinement, ignored here, keeps the layer off the interfaces and narrows that spread), DIBL = 70 mV/V, mobility degradation θ = 1.4 V⁻¹, CLM λ = 0.12 V⁻¹, V_t drift −0.9 mV/K and µ ∝ T^−1.5. W = 1 µm, L = 30 nm. One device covers −3…+3 V here; a real chip picks the well type for one direction, because the well junctions limit the other. Illustrative, not from a PDK.",
   sim(st) {
     const p = params(st);
     const R = { p };
@@ -243,13 +243,13 @@ const bench = {
     api.q(".dev")?.setAttribute("style", R.id > 1e-6 ? "fill:color-mix(in srgb,var(--ph) 22%,var(--panel))" : "");
     // TP1
     api.plot("tp1", { xmin: -0.2, xmax: 1.1, ylog: true, ymin: 1e-13, ymax: 3e-3, xlabel: "V_G (V)", ylabel: "I_D (A)",
-      series: [...R.cmp.map((y) => ({ x: VGs, y, color: C.muted, w: 1, dash: [3, 3] })), { x: VGs, y: R.idg, color: C.ph, w: 2.2 }],
+      series: [...R.cmp.map((y, i) => ({ x: VGs, y, color: C.muted, w: 1, dash: [3, 3], label: "V_BB = " + ["−2", "0", "+2"][i] + " V" })), { x: VGs, y: R.idg, color: C.ph, w: 2.2, label: "this bias" }],
       vlines: [{ x: R.vt, color: C.ph, dash: [2, 3], label: "V_t" }], points: [{ x: st.VG, y: Math.max(R.id, 1e-13), color: C.ink }] });
     api.eqv("tp1", `V_t = ${f(R.vt, 3)} V, n = ${p.n}, SS = ${R.ss.toFixed(1)} mV/dec → I_D = ${fSI(R.id, "A")}`);
     api.ro("tp1", [["V_G", fmtV(st.VG)], ["I_D", fSI(R.id, "A")], ["log I_D", R.id > 0 ? f(Math.log10(R.id), 2) : "—"], ["SS", R.ss.toFixed(1) + " mV/dec"]]);
     // TP2
     api.plot("tp2", { xmin: 0, xmax: 1.1, ymin: 0, xlabel: "V_D (V)", ylabel: "I_D (mA)",
-      series: [...R.fam.map((c) => ({ x: R.vds, y: map(c.y, (v) => v * 1e3), color: C.muted, w: 1 })), { x: R.vds, y: map(R.cur, (v) => v * 1e3), color: C.rf, w: 2.2 }],
+      series: [...R.fam.map((c) => ({ x: R.vds, y: map(c.y, (v) => v * 1e3), color: C.muted, w: 1, label: "V_G = " + c.vg + " V" })), { x: R.vds, y: map(R.cur, (v) => v * 1e3), color: C.rf, w: 2.2, label: "set V_G" }],
       points: [{ x: st.VD, y: R.id * 1e3, color: C.ink, label: "V_G = " + st.VG.toFixed(2) }],
       vlines: st.VG > R.vt ? [{ x: (st.VG - R.vt) / p.n, color: C.rf, dash: [2, 3], label: "V_Dsat" }] : [] });
     api.eqv("tp2", `V_Dsat ≈ (V_G − V_t)/n = ${f(Math.max(0, (st.VG - R.vt) / p.n), 2)} V, r_out = 1/g_ds = ${fSI(1 / Math.max(R.gds, 1e-15), "Ω")}`);

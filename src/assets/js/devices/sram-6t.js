@@ -146,7 +146,7 @@ const atomic = {
   },
   readouts(S, st) {
     const flipped = (st.bit ? S.Q < st.VDD / 2 : S.Q > st.VDD / 2);
-    return [["Q", S.Q.toFixed(3) + " V"], ["QB", S.QB.toFixed(3) + " V"], ["Pass-gate current", fSI(Math.abs(S.Ipg), "A")], ["Cell state", flipped ? "flipped (written)" : "holds its bit", flipped ? "warn" : "good"]];
+    return [["Q", S.Q.toFixed(3) + " V"], ["QB", S.QB.toFixed(3) + " V"], ["Pass-gate current", fSI(Math.abs(S.Ipg), "A")], ["Cell state", flipped ? "flipped" : "holds its bit", flipped ? "warn" : "good"]];
   },
   foot: "Node voltages from DC solutions of the six EKV transistors (pull-down 2× and pull-up 0.8× the pass-gate width). Vertical cut: 1D Poisson under a gate on a 2.2×10¹⁸ p-well at 0 V, electron quasi-Fermi level of the lower node. Surface cut: n⁺ node levels joined by natural-length barriers whose heights come from the Poisson surface potential. Illustrative values.",
 };
@@ -172,9 +172,9 @@ const bench = {
   intro: "A row of the memory array: word-line driver, the cell, and bit lines going to a sense amplifier. Size the transistors and pick V_DD, then check the three things a cell must do: hold, be read without flipping, and be writable.",
   animated: true,
   controls: [
-    { label: "Supply", color: "dc", items: [{ id: "VDD", label: "V_DD", min: 0.4, max: 1.1, step: 0.02, value: 0.8, fmt: (v) => v.toFixed(2) + " V" }] },
+    { label: "Supply", color: "dc", items: [{ id: "VDD", label: "V_DD", min: 0.4, max: 1.1, step: 0.01, value: 0.8, fmt: (v) => v.toFixed(2) + " V" }] },
     { label: "Sizing (relative to pass-gate)", color: "ph", items: [{ id: "CR", label: "Cell ratio PD/PG", min: 1, max: 3, step: 0.1, value: 2, fmt: (v) => v.toFixed(1) }, { id: "PR", label: "Pull-up ratio PU/PG", min: 0.3, max: 2, step: 0.05, value: 0.8, fmt: (v) => v.toFixed(2) }] },
-    { label: "Assist and variability", color: "rf", items: [{ id: "WL", label: "Word-line level (× V_DD)", min: 0.6, max: 1.2, step: 0.02, value: 1, fmt: (v) => (v * 100).toFixed(0) + " %" }, { id: "dvt", label: "V_t mismatch on one pull-down", min: -0.12, max: 0.12, step: 0.005, value: 0, fmt: (v) => f(v * 1000, 0) + " mV" }] },
+    { label: "Assist and variability", color: "rf", items: [{ id: "WL", label: "Word-line level (× V_DD)", min: 0.6, max: 1.2, step: 0.01, value: 1, fmt: (v) => (v * 100).toFixed(0) + " %" }, { id: "dvt", label: "V_t mismatch on one pull-down", min: -0.12, max: 0.12, step: 0.005, value: 0, fmt: (v) => f(v * 1000, 0) + " mV" }] },
   ],
   presets: [
     { label: "Balanced cell, 0.8 V", set: { VDD: 0.8, CR: 2, PR: 0.8, WL: 1, dvt: 0 } },
@@ -200,7 +200,7 @@ const bench = {
   <path class="dc" d="M300,60 H600"/><text class="sub" x="450" y="54" text-anchor="middle">V_DD</text>
   <path class="w" d="M335,260 V290 H565 V260"/><text class="sub" x="450" y="304" text-anchor="middle">GND</text>
   <text class="lb qtxt" x="360" y="150">Q</text><text class="lb qbtxt" x="520" y="150" text-anchor="end">QB</text>
-  <rect class="bx" x="380" y="315" width="140" height="22" rx="4"/><text class="sub" x="450" y="331" text-anchor="middle">sense amplifier (BL vs BLB)</text>`,
+  <rect class="bx" x="345" y="315" width="210" height="22" rx="4"/><text class="sub" x="450" y="331" text-anchor="middle">sense amplifier (BL vs BLB)</text>`,
   },
   tps: [{ n: 1, x: 120, y: 120, label: "word line and bit line" }, { n: 2, x: 335, y: 160, label: "storage nodes" }, { n: 3, x: 450, y: 200, label: "butterfly" }, { n: 4, x: 780, y: 240, label: "write" }],
   sections: [{ k: "op", t: "Read operation", n: "Bit line precharged to V_DD, cell stores Q = 0." }, { k: "st", t: "Stability margins", n: "Hold, read and write." }],
@@ -211,7 +211,7 @@ const bench = {
     { id: "tp4", tp: 4, s: "st", d: "rf", dn: "write", t: "Write: Q vs bit-line voltage", x: "Cell storing Q = 1, WL on, BL lowered. Q drops and flips once BL is below the write trip point. Higher trip point = easier write.", eq: "write margin = V<sub>BL</sub> at which Q flips,&nbsp; needs I<sub>PG</sub> &gt; I<sub>PU</sub>" },
     { id: "a1", chip: "V_min", s: "st", d: "an", dn: "scaling", t: "Margins vs supply voltage", x: "Hold SNM, read SNM and write margin vs V_DD. The lowest V_DD where all stay above ~10 % of V_DD sets the array's V_min.", eq: "V<sub>min</sub>: min(SNM<sub>read</sub>, WM) ≥ 0.1·V<sub>DD</sub>" },
   ],
-  foot: "Model: six EKV transistors (V_t = 0.35 V, n = 1.35), widths relative to the pass-gate, pMOS 0.45× nMOS strength, DC node solutions by bisection, bit-line capacitance 25 fF (128 cells). Mismatch is applied to one pull-down. Illustrative values.",
+  foot: "Model: six EKV transistors (V_t = 0.35 V, n = 1.35), widths relative to the pass-gate, pMOS 0.45× nMOS strength, DC node solutions at every step (quasi-static), bit-line capacitance 25 fF (128 cells). Mismatch is applied to one pull-down. Illustrative values.",
   sim(st) {
     const c = { VDD: st.VDD, CR: st.CR, PR: st.PR, WL: st.WL, dvt: st.dvt };
     const R = { hold: butterfly(c, false), read: butterfly(c, true), tr: readTransient(c) };
@@ -238,18 +238,18 @@ const bench = {
     api.q(".qtxt").textContent = `Q ${T.q[cur].toFixed(2)}`; api.q(".qbtxt").textContent = `QB ${T.qb[cur].toFixed(2)}`;
     api.plot("tp1", { xmin: 0, xmax: T.t[n - 1], ymin: -0.05, ymax: st.VDD * 1.25, xlabel: "time (ps)", ylabel: "V (V)", legend: true, series: [{ x: T.t, y: T.wl, color: C.ph, w: 1.6, label: "WL" }, { x: T.t, y: T.blb, color: C.muted, w: 1.4, dash: [4, 3], label: "BLB" }, { x: T.t, y: T.bl, color: C.rf, w: 2.2, label: "BL" }], hlines: [{ y: st.VDD - 0.1, color: C.ok, dash: [2, 3], label: "sense" }], cursor: T.t[cur] });
     api.ro("tp1", [["BL at cursor", T.bl[cur].toFixed(3) + " V"], ["Read current", fSI(nfet(1, st.WL * st.VDD - T.q[n - 1], T.bl[n - 1] - T.q[n - 1]), "A")], ["t_sense", isNaN(T.tsense) ? "—" : (T.tsense * 1e12).toFixed(0) + " ps"]]);
-    api.plot("tp2", { xmin: 0, xmax: T.t[n - 1], ymin: -0.05, ymax: st.VDD * 1.1, xlabel: "time (ps)", ylabel: "V (V)", legend: true, series: [{ x: T.t, y: T.q, color: C.ph, w: 2.2, label: "Q" }, { x: T.t, y: T.qb, color: C.dc, w: 2, label: "QB" }], hlines: [{ y: R.trip, color: C.bad, dash: [3, 3], label: "QB inverter trip point" }], cursor: T.t[cur] });
+    api.plot("tp2", { xmin: 0, xmax: T.t[n - 1], ymin: -0.05, ymax: st.VDD * 1.25, xlabel: "time (ps)", ylabel: "V (V)", legend: true, series: [{ x: T.t, y: T.q, color: C.ph, w: 2.2, label: "Q" }, { x: T.t, y: T.qb, color: C.dc, w: 2, label: "QB" }], hlines: [{ y: R.trip, color: C.bad, dash: [3, 3], label: "QB inverter trip point" }], cursor: T.t[cur] });
     api.ro("tp2", [["Peak Q bump", (Math.max(...T.q) * 1000).toFixed(0) + " mV", flipped ? "warn" : ""], ["Q at cursor", T.q[cur].toFixed(3) + " V"]]);
     const H = R.hold, D = R.read;
     api.plot("tp3", { xmin: 0, xmax: st.VDD, ymin: 0, ymax: st.VDD, xlabel: "Q (V)", ylabel: "QB (V)", series: [
-      { x: H.xs, y: H.A, color: C.muted, w: 1.2 }, { x: H.B, y: H.xs, color: C.muted, w: 1.2 },
-      { x: D.xs, y: D.A, color: C.ph, w: 2 }, { x: D.B, y: D.xs, color: C.rf, w: 2 },
-      { x: D.sq1.x, y: D.sq1.y, color: C.ok, w: 1.6 }, { x: D.sq2.x, y: D.sq2.y, color: C.ok, w: 1.6 }] });
+      { x: H.xs, y: H.A, color: C.muted, w: 1.2, label: "hold, inverter 1" }, { x: H.B, y: H.xs, color: C.muted, w: 1.2, label: "hold, inverter 2" },
+      { x: D.xs, y: D.A, color: C.ph, w: 2, label: "read, inverter 1" }, { x: D.B, y: D.xs, color: C.rf, w: 2, label: "read, inverter 2" },
+      { x: D.sq1.x, y: D.sq1.y, color: C.ok, w: 1.6, label: "read SNM, lobe 1" }, { x: D.sq2.x, y: D.sq2.y, color: C.ok, w: 1.6, label: "read SNM, lobe 2" }] });
     api.eqv("tp3", `hold SNM = ${(H.snm * 1000).toFixed(0)} mV, read SNM = ${(D.snm * 1000).toFixed(0)} mV (green squares)`);
     api.ro("tp3", [["Hold SNM", (H.snm * 1000).toFixed(0) + " mV"], ["Read SNM", (D.snm * 1000).toFixed(0) + " mV", D.snm < 0.1 * st.VDD ? "warn" : "good"], ["Mismatch", f(st.dvt * 1000, 0) + " mV"]]);
     api.plot("tp4", { xmin: 0, xmax: st.VDD, ymin: 0, ymax: st.VDD, xlabel: "V_BL (V)", ylabel: "final Q (V)", series: [{ x: R.vbl, y: R.qw, color: C.rf, w: 2.2 }], vlines: [{ x: R.wm, color: C.ok, dash: [3, 3], label: "write trip" }] });
     api.ro("tp4", [["Write margin", (R.wm * 1000).toFixed(0) + " mV", R.wm < 0.1 * st.VDD ? "warn" : "good"], ["PU/PG", st.PR.toFixed(2)]]);
-    api.plot("a1", { xmin: 0.4, xmax: 1.1, ymin: 0, xlabel: "V_DD (V)", ylabel: "margin (mV)", legend: true, series: [{ x: R.vdd, y: R.mh, color: C.muted, w: 1.6, label: "hold SNM" }, { x: R.vdd, y: R.mr, color: C.ph, w: 2, label: "read SNM" }, { x: R.vdd, y: R.mw, color: C.rf, w: 2, label: "write margin" }, { x: R.vdd, y: map(R.vdd, (v) => 100 * v), color: C.bad, w: 1, dash: [3, 3], label: "10 % V_DD" }], vlines: [{ x: st.VDD, color: C.ink, dash: [2, 3] }] });
+    api.plot("a1", { xmin: 0.4, xmax: 1.1, ymin: 0, ymax: 1.3 * Math.max(...R.mh, ...R.mr, ...R.mw), xlabel: "V_DD (V)", ylabel: "margin (mV)", legend: true, series: [{ x: R.vdd, y: R.mh, color: C.muted, w: 1.6, label: "hold" }, { x: R.vdd, y: R.mr, color: C.ph, w: 2, label: "read" }, { x: R.vdd, y: R.mw, color: C.rf, w: 2, label: "write" }, { x: R.vdd, y: map(R.vdd, (v) => 100 * v), color: C.bad, w: 1, dash: [3, 3], label: "10 %" }], vlines: [{ x: st.VDD, color: C.ink, dash: [2, 3] }] });
     api.ro("a1", [["V_min", R.vminText]]);
   },
 };

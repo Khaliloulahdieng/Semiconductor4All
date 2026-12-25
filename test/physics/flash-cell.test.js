@@ -53,3 +53,8 @@ test("retention: 10 % loss after ten years at 85 °C, accelerated with 1.1 eV", 
   // Arrhenius factor between 85 and 125 °C: exp(1.1/k·(1/358 − 1/398)) = 36
   near(loss(125, 3.15e8 / 36), loss(85, 3.15e8), 0.1, "same loss 36 times sooner at 125 °C");
 });
+
+test("pulse results match an independent integration", () => {
+  // separate event-stepped solution (one electron at a time) with the exact surface potential: V_t after the pulse
+  for (const [set, vt] of [[{}, 6.42], [{ Vp: 15 }, 3.43], [{ Vp: 20, lpw: -5 }, 5.72], [{ mode: "ers" }, -1.84]]) assert.ok(Math.abs(sim(set).vtNow - vt) < 0.03, `${JSON.stringify(set)}: ${sim(set).vtNow} vs ${vt}`);
+});

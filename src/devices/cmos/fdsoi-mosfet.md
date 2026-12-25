@@ -24,7 +24,7 @@ Threshold voltage with back bias, to first order:
 
 <div class="eq">V<sub>t</sub> ≈ V<sub>t0</sub> − γ·V<sub>BB</sub>,&nbsp; γ ≈ (t<sub>ox</sub> + r·x<sub>c</sub>)/(t<sub>BOX</sub> + r·(t<sub>Si</sub> − x<sub>c</sub>)) ≈ 70 mV/V,&nbsp; r = ε<sub>ox</sub>/ε<sub>Si</sub> ≈ 1/3</div>
 
-This is a capacitive divider with the electron layer in the middle, x<sub>c</sub> below the gate oxide. With a 1.2 nm equivalent oxide, a 7 nm film, a 25 nm BOX and x<sub>c</sub> ≈ 2 nm, γ ≈ 1.87/26.7 = 0.07. The layer moves with bias: the Poisson solver on this page gives about 50 mV/V under reverse bias, where electrons hug the gate oxide, and about 95 mV/V under forward bias, where they shift toward the BOX.
+This is a capacitive divider with the electron layer in the middle, x<sub>c</sub> below the gate oxide. With a 1.2 nm equivalent oxide, a 7 nm film, a 25 nm BOX and x<sub>c</sub> ≈ 2 nm, γ ≈ 1.87/26.7 = 0.07. The layer moves with bias: the Poisson solver on this page gives about 50 mV/V under reverse bias, where electrons hug the gate oxide, and about 95 mV/V under forward bias, where they shift toward the BOX. The solver is classical: quantum confinement keeps the electrons off both interfaces, so a real device varies less.
 
 Sub-threshold current falls by one decade every <b>SS = n·(kT/q)·ln 10</b> of gate voltage, about 65–75 mV/dec here.
 

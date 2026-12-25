@@ -19,7 +19,7 @@ $$
 
 With a 1.2 nm equivalent oxide, a 7 nm film, a 25 nm BOX and electrons about 2 nm deep, $\gamma \approx 1.87/26.7 \approx 70$ mV/V. A ±3 V back bias therefore moves $V_t$ by about ±0.21 V, enough to switch a circuit between a *turbo* mode and a *sleep* mode.
 
-The constant $\gamma$ is an average. In the Poisson solver below, reverse bias pushes the electrons against the gate oxide ($\gamma \approx 50$ mV/V) and forward bias draws them toward the BOX ($\gamma \approx 95$ mV/V). Putting the channel exactly at the gate oxide ($x_c = 0$) would give only 44 mV/V.
+The constant $\gamma$ is an average. In the Poisson solver below, reverse bias pushes the electrons against the gate oxide ($\gamma \approx 50$ mV/V) and forward bias draws them toward the BOX ($\gamma \approx 95$ mV/V). The solver is classical: in a real film, quantum confinement keeps the electrons off both interfaces, so $\gamma$ varies less. Putting the channel exactly at the gate oxide ($x_c = 0$) would give only 44 mV/V.
 
 ## See it
 

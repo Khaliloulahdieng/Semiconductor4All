@@ -101,8 +101,7 @@ function transient(st) {
   let v = VDD, E = 0;
   const step = (ti) => { // advance by dt, return the supply charge
     let Q = 0;
-    const Vin = input(ti);
-    for (let k = 0; k < sub; k++) { const ip = Ip(Vin, v, VDD, st.ratio), inn = In(Vin, v); Q += (ip * dt) / sub; v = Math.min(VDD, Math.max(0, v + ((ip - inn) * dt) / sub / C)); }
+    for (let k = 0; k < sub; k++) { const Vin = input(ti + ((k + 0.5) * dt) / sub), ip = Ip(Vin, v, VDD, st.ratio), inn = In(Vin, v); Q += (ip * dt) / sub; v = Math.min(VDD, Math.max(0, v + ((ip - inn) * dt) / sub / C)); }
     return Q;
   };
   // run whole periods until the output repeats, so the recorded waveform is the steady state; slow drifts are extrapolated (Aitken)
@@ -133,7 +132,7 @@ const bench = {
   intro: "A pulse generator drives the inverter input; the output drives a load capacitance (the next gates and wires). A current probe on V_DD shows where the energy goes.",
   animated: true,
   controls: [
-    { label: "Supply (TP3)", color: "dc", items: [{ id: "VDD", label: "V_DD", min: 0.4, max: 1.2, step: 0.02, value: 0.9, fmt: (v) => v.toFixed(2) + " V" }] },
+    { label: "Supply (TP3)", color: "dc", items: [{ id: "VDD", label: "V_DD", min: 0.4, max: 1.2, step: 0.01, value: 0.9, fmt: (v) => v.toFixed(2) + " V" }] },
     { label: "Input generator (TP1)", color: "ph", items: [{ id: "f", label: "Frequency", min: 0.5e9, max: 10e9, step: 0.5e9, value: 2e9, fmt: (v) => (v / 1e9).toFixed(1) + " GHz" }] },
     { label: "Sizing and load (TP2)", color: "rf", items: [{ id: "ratio", label: "W_p / W_n", min: 0.5, max: 4, step: 0.1, value: 2, fmt: (v) => v.toFixed(1) }, { id: "CL", label: "Load capacitance", min: 1, max: 30, step: 1, value: 5, fmt: (v) => v + " fF" }] },
   ],
@@ -170,7 +169,8 @@ const bench = {
   sim(st) {
     const R = { tr: transient(st), vtc: vtc(st.VDD, st.ratio) };
     R.vdd = linspace(0.3, 1.2, 46);
-    R.delay = map(R.vdd, (v) => { const iOn = (In(v, v) + Ip(0, 0, v, st.ratio)) / 2; return (st.CL * 1e-15 * v) / (2 * iOn) * 1e12; });
+    const est = (v) => { const iOn = (In(v, v) + Ip(0, 0, v, st.ratio)) / 2; return (st.CL * 1e-15 * v) / (2 * iOn) * 1e12; };
+    R.delay = map(R.vdd, est); R.delayNow = est(st.VDD);
     R.energy = map(R.vdd, (v) => st.CL * v * v);
     return R;
   },
@@ -184,16 +184,16 @@ const bench = {
     const xmax = T.t[n - 1];
     api.plot("tp1", { xmin: 0, xmax, ymin: -0.1, ymax: st.VDD * 1.15, xlabel: "time (ps)", ylabel: "V_in (V)", series: [{ x: T.t, y: T.vi, color: C.ph, w: 2 }], cursor: T.t[cur] });
     api.ro("tp1", [["Period", (1e12 / st.f).toFixed(0) + " ps"], ["V_in at cursor", T.vi[cur].toFixed(2) + " V"]]);
-    api.plot("tp2", { xmin: 0, xmax, ymin: -0.1, ymax: st.VDD * 1.15, xlabel: "time (ps)", ylabel: "V (V)", series: [{ x: T.t, y: T.vi, color: C.muted, w: 1, dash: [3, 3] }, { x: T.t, y: T.vo, color: C.rf, w: 2.2 }], hlines: [{ y: st.VDD / 2, color: C.muted, dash: [2, 3], label: "V_DD/2" }], cursor: T.t[cur] });
+    api.plot("tp2", { xmin: 0, xmax, ymin: -0.1, ymax: st.VDD * 1.15, xlabel: "time (ps)", ylabel: "V (V)", series: [{ x: T.t, y: T.vi, color: C.muted, w: 1, dash: [3, 3], label: "V_in" }, { x: T.t, y: T.vo, color: C.rf, w: 2.2, label: "V_out" }], hlines: [{ y: st.VDD / 2, color: C.muted, dash: [2, 3], label: "V_DD/2" }], cursor: T.t[cur] });
     api.eqv("tp2", T.why ? `${T.why} with C_L = ${st.CL} fF at this frequency: no delay to measure` : `t_pHL = ${f(T.tpHL, 1)} ps, t_pLH = ${f(T.tpLH, 1)} ps for C_L = ${st.CL} fF`);
     api.ro("tp2", [["V_out at cursor", T.vo[cur].toFixed(3) + " V"], ["t_pHL", ps(T.tpHL)], ["t_pLH", ps(T.tpLH)]]);
     api.plot("tp3", { xmin: 0, xmax, ymin: 0, xlabel: "time (ps)", ylabel: "I_DD (µA)", series: [{ x: T.t, y: map(T.idd, (v) => v * 1e6), color: C.dc, w: 1.8, fill: C.dc }], cursor: T.t[cur] });
     api.eqv("tp3", `E = ${(T.E * 1e15).toFixed(2)} fJ per cycle vs C_L·V_DD² = ${(st.CL * st.VDD * st.VDD).toFixed(2)} fJ`);
     api.ro("tp3", [["Peak I_DD", fSI(Math.max(...T.idd), "A")], ["Energy/cycle", (T.E * 1e15).toFixed(2) + " fJ"]]);
-    api.plot("tp4", { xmin: 0, xmax: st.VDD, ymin: 0, ymax: st.VDD, xlabel: "V_in (V)", ylabel: "V_out (V)", series: [{ x: V.y, y: V.x, color: C.muted, w: 1.2, dash: [4, 3] }, { x: V.x, y: V.y, color: C.ink, w: 2.2 }, { x: V.x, y: V.x, color: C.edge, w: 1, dash: [1, 3] }], vlines: [{ x: V.VIL, color: C.ok, dash: [2, 3], label: "V_IL" }, { x: V.VIH, color: C.bad, dash: [2, 3], label: "V_IH" }], points: [{ x: V.VM, y: V.VM, color: C.ph, label: "V_M" }] });
+    api.plot("tp4", { xmin: 0, xmax: st.VDD, ymin: 0, ymax: st.VDD, xlabel: "V_in (V)", ylabel: "V_out (V)", series: [{ x: V.y, y: V.x, color: C.muted, w: 1.2, dash: [4, 3], label: "mirror" }, { x: V.x, y: V.y, color: C.ink, w: 2.2, label: "transfer curve" }, { x: V.x, y: V.x, color: C.edge, w: 1, dash: [1, 3], label: "V_out = V_in" }], vlines: [{ x: V.VIL, color: C.ok, dash: [2, 3], label: "V_IL" }, { x: V.VIH, color: C.bad, dash: [2, 3], label: "V_IH" }], points: [{ x: V.VM, y: V.VM, color: C.ph, label: "V_M" }] });
     api.ro("tp4", [["V_M", V.VM.toFixed(3) + " V"], ["NM_L", V.NML.toFixed(3) + " V"], ["NM_H", V.NMH.toFixed(3) + " V"], ["Peak gain", Math.abs(V.gain).toFixed(1)]]);
     api.plot("a1", { xmin: 0.3, xmax: 1.2, ylog: true, ymin: 0.1, ymax: 1e4, xlabel: "V_DD (V)", ylabel: "delay (ps) · energy (fJ)", legend: true, series: [{ x: R.vdd, y: R.delay, color: C.rf, w: 2, label: "delay ps" }, { x: R.vdd, y: R.energy, color: C.dc, w: 2, label: "energy fJ" }, { x: R.vdd, y: map(R.vdd, (v, i) => R.delay[i] * R.energy[i] / 10), color: C.ink, w: 1.4, dash: [4, 3], label: "EDP/10" }], vlines: [{ x: st.VDD, color: C.ink, dash: [2, 3] }] });
-    api.ro("a1", [["Delay at V_DD", (R.delay[Math.round((st.VDD - 0.3) / 0.02)] || 0).toFixed(1) + " ps"], ["C·V²", (st.CL * st.VDD * st.VDD).toFixed(2) + " fJ"]]);
+    api.ro("a1", [["Estimated delay at V_DD", R.delayNow.toFixed(1) + " ps"], ["C·V²", (st.CL * st.VDD * st.VDD).toFixed(2) + " fJ"]]);
   },
 };
 

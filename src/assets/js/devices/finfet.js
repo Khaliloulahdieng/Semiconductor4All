@@ -84,9 +84,9 @@ const atomic = {
       ],
       depl: dMid < 0.3 ? [{ x: x0, y: 22, w: 2 * hw, h: 33 }] : [],
       labels: [
-        { x: 30, y: 30, text: "metal gate", size: 10 }, { x: 30, y: 66, text: "STI oxide", size: 10, color: "muted" },
+        { x: cx, y: 14.5, text: "metal gate", size: 10 }, { x: 30, y: 66, text: "STI oxide", size: 10, color: "muted" },
         { x: 130, y: 88, text: "p-substrate", size: 10, color: "muted" }, { x: cx, y: 82, text: "punch-through stop", size: 9, color: "muted" },
-        { x: cx + hw + 14, y: 50, text: `fin ${st.W.toFixed(1)} nm`, size: 9, align: "left" },
+        { x: x1 + ox + 23, y: 50, text: `fin ${st.W.toFixed(1)} nm`, size: 9, align: "left" },
       ],
       terminals: [{ x: 80, y: 4, text: `G ${f(st.VG, 2)} V` }, { x: 136, y: 16, text: `D ${f(st.VD, 2)} V (behind)` }],
     };
@@ -107,7 +107,7 @@ const atomic = {
 };
 
 // ---------- bench ----------
-const VGs = linspace(-0.2, 0.9, 111);
+const VGs = linspace(-0.2, 0.9, 111), VG_FAM = [0.3, 0.45, 0.6, 0.75, 0.9];
 const bench = {
   intro: "A parameter analyser on a multi-fin transistor. Gate length, fin width and fin count are layout choices; follow how each one changes leakage, slope and drive.",
   controls: [
@@ -135,7 +135,7 @@ const bench = {
   <path class="w" d="M570,220 H640 V290 H620 M625,296 H655 M632,302 H648"/>
   <text class="sub" x="650" y="286">source (0 V)</text>
   <text class="lb" x="455" y="88" text-anchor="middle">n-FinFET</text>
-  <text class="sub fintxt" x="455" y="262" text-anchor="middle"></text>
+  <text class="sub fintxt" x="455" y="282" text-anchor="middle"></text>
   <text class="cap" x="700" y="170">W_eff = n_fin · (2H_fin + W_fin)</text>`,
   },
   tps: [{ n: 1, x: 260, y: 165, label: "gate" }, { n: 2, x: 640, y: 100, label: "drain current" }, { n: 3, x: 455, y: 205, label: "fin electrostatics" }, { n: 4, x: 600, y: 250, label: "fin count" }],
@@ -156,7 +156,7 @@ const bench = {
     R.cmp = [5, 10, 15].map((w) => map(VGs, (v) => Id(v, st.VD, params({ ...st, W: w }))));
     R.vt = vtCC(p, st.VD, st.L);
     R.vds = linspace(0, 0.9, 91);
-    R.fam = [0.3, 0.45, 0.6, 0.75, 0.9].map((vg) => map(R.vds, (vd) => Id(vg, vd, p)));
+    R.fam = VG_FAM.map((vg) => map(R.vds, (vd) => Id(vg, vd, p)));
     R.cur = map(R.vds, (vd) => Id(st.VG, vd, p));
     R.ws = linspace(5, 15, 41);
     R.ssW = map(R.ws, (w) => ssOf(params({ ...st, W: w })));
@@ -181,11 +181,11 @@ const bench = {
     g.innerHTML = h;
     api.q(".fintxt").textContent = `${st.nfin} fin${st.nfin > 1 ? "s" : ""} · W_fin ${st.W} nm · L ${st.L} nm · W_eff ${(p.Weff / 1000).toFixed(3)} µm`;
     api.plot("tp1", { xmin: -0.2, xmax: 0.9, ylog: true, ymin: 1e-12, ymax: 1e-2, xlabel: "V_G (V)", ylabel: "I_D (A)",
-      series: [...R.cmp.map((y) => ({ x: VGs, y, color: C.muted, w: 1, dash: [3, 3] })), { x: VGs, y: R.idg, color: C.ph, w: 2.2 }],
+      series: [...R.cmp.map((y, i) => ({ x: VGs, y, color: C.muted, w: 1, dash: [3, 3], label: ["W 5 nm", "W 10 nm", "W 15 nm"][i] })), { x: VGs, y: R.idg, color: C.ph, w: 2.2, label: "this device" }],
       vlines: [{ x: R.vt, color: C.ph, dash: [2, 3], label: "V_t" }], points: [{ x: st.VG, y: Math.max(R.id, 1e-12), color: C.ink }] });
     api.eqv("tp1", `λ = ${p.lam.toFixed(2)} nm, L/2λ = ${(st.L / (2 * p.lam)).toFixed(2)} → n = ${p.n.toFixed(3)}, SS = ${ssOf(p).toFixed(1)} mV/dec`);
     api.ro("tp1", [["I_D", fSI(R.id, "A")], ["I_off (V_G = 0)", fSI(R.ioff, "A")], ["V_t", f(R.vt, 3) + " V"]]);
-    api.plot("tp2", { xmin: 0, xmax: 0.9, ymin: 0, xlabel: "V_D (V)", ylabel: "I_D (µA)", series: [...R.fam.map((y) => ({ x: R.vds, y: map(y, (v) => v * 1e6), color: C.muted, w: 1 })), { x: R.vds, y: map(R.cur, (v) => v * 1e6), color: C.rf, w: 2.2 }], points: [{ x: st.VD, y: R.id * 1e6, color: C.ink, label: "V_G = " + st.VG.toFixed(2) }] });
+    api.plot("tp2", { xmin: 0, xmax: 0.9, ymin: 0, xlabel: "V_D (V)", ylabel: "I_D (µA)", series: [...R.fam.map((y, i) => ({ x: R.vds, y: map(y, (v) => v * 1e6), color: C.muted, w: 1, label: "V_G = " + VG_FAM[i] + " V" })), { x: R.vds, y: map(R.cur, (v) => v * 1e6), color: C.rf, w: 2.2, label: "set V_G" }], points: [{ x: st.VD, y: R.id * 1e6, color: C.ink, label: "V_G = " + st.VG.toFixed(2) }] });
     api.ro("tp2", [["I_D", fSI(R.id, "A")], ["Per fin", fSI(R.id / st.nfin, "A")], ["Per µm W_eff", fSI(R.id / (p.Weff / 1000), "A")]]);
     api.plot("tp3", { xmin: 5, xmax: 15, xlabel: "fin width (nm)", ylabel: "SS (mV/dec) · DIBL (mV/V)", legend: true, series: [{ x: R.ws, y: R.ssW, color: C.dc, w: 2, label: "SS" }, { x: R.ws, y: R.diblW, color: C.rf, w: 2, label: "DIBL" }], hlines: [{ y: 60, color: C.muted, dash: [2, 3], label: "60 mV/dec limit" }], points: [{ x: st.W, y: ssOf(p), color: C.dc }, { x: st.W, y: p.dibl * 1000, color: C.rf }] });
     api.ro("tp3", [["SS", ssOf(p).toFixed(1) + " mV/dec"], ["DIBL", (p.dibl * 1000).toFixed(0) + " mV/V"], ["Roll-off", (0.55 * Math.exp(-st.L / (2 * p.lam)) * 1000).toFixed(0) + " mV"]]);
@@ -193,7 +193,7 @@ const bench = {
     R.ionN.forEach((v, i) => { xs.push(i + 0.65, i + 0.65, i + 1.35, i + 1.35, NaN); ys.push(0, v * 1e6, v * 1e6, 0, NaN); });
     api.plot("tp4", { xmin: 0.4, xmax: 8.6, ymin: 0, xstep: 1, xlabel: "fins", ylabel: "I_on (µA)", series: [{ x: xs, y: ys, color: C.opt, w: 1.4, fill: C.opt, fillAlpha: 0.25 }], points: [{ x: st.nfin, y: R.ionN[st.nfin - 1] * 1e6, color: C.ink, label: "this layout" }] });
     api.ro("tp4", [["W_eff", (p.Weff / 1000).toFixed(3) + " µm"], ["I_on", fSI(R.ion, "A")], ["Gate capacitance ∝ fins", "×" + st.nfin]]);
-    api.plot("a1", { xmin: 10, xmax: 40, xlabel: "gate length L (nm)", ylabel: "V_t (V)", legend: true,
+    api.plot("a1", { xmin: 10, xmax: 40, ymax: 0.45, xlabel: "gate length L (nm)", ylabel: "V_t (V)", legend: true,
       series: R.roll.map((y, i) => ({ x: R.Ls, y, color: [C.ok, C.ph, C.bad][i], w: i === 1 ? 1.6 : 1.6, label: ["W 5 nm", "W 10 nm", "W 15 nm"][i] })), points: [{ x: st.L, y: p.Vt - p.dibl * st.VD, color: C.ink, label: "this device" }] });
     api.ro("a1", [["V_t,lin at L", f(p.Vt, 3) + " V"], ["V_t,sat at L", f(p.Vt - p.dibl * st.VD, 3) + " V"]]);
   },
