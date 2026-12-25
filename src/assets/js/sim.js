@@ -3,6 +3,7 @@
 // Simulations only animate while they are on screen and in a visible tab.
 import { mountBench } from "./lib/bench.js";
 import { mountAtomic } from "./lib/atomic.js";
+import { formatHash, parseHash } from "./lib/controls.js";
 
 const MOUNT = { bench: mountBench, atomic: mountAtomic };
 
@@ -15,9 +16,26 @@ async function mount(el) {
     const def = mod.default[view];
     if (!def) throw new Error(`device "${id}" has no "${view}" simulation`);
     el.innerHTML = "";
-    const inst = MOUNT[view](el, def);
+    // Only the simulations of a device page (data-share) read and write the page address; embedded ones never do.
+    const share = el.hasAttribute("data-share"), url = parseHash(location.hash);
+    let inst, timer = 0;
+    const save = () => {
+      if (el.closest("[hidden]")) return;
+      try { history.replaceState(history.state, "", formatHash(view, inst.query())); } catch (e) { /* too many updates for this browser: the next one will do */ }
+    };
+    inst = MOUNT[view](el, def, {
+      id,
+      query: share && url.view === view ? url.query : "",
+      link: () => new URL(`../../devices/${id}/${formatHash(view, inst.query())}`, import.meta.url).href,
+      onChange: share ? () => { clearTimeout(timer); timer = setTimeout(save, 300); } : undefined,
+    });
     el._sim = inst;
     watchVisibility(el, inst);
+    if (share) window.addEventListener("s4a:tab", (e) => {
+      if (e.detail.tab !== view) return;
+      if (e.detail.fromUrl) { clearTimeout(timer); inst.load(parseHash(location.hash).query); } else save();
+    });
+    window.dispatchEvent(new CustomEvent("s4a:mounted"));
   } catch (err) {
     console.error(err);
     el.innerHTML = `<p class="sim-loading">Could not load this simulation (${String(err.message || err)}).</p>`;

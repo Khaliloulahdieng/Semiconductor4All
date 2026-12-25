@@ -175,3 +175,34 @@ export function plot(cv, o) {
 export function linspace(a, b, n) { const r = new Float64Array(n); for (let i = 0; i < n; i++) r[i] = a + (b - a) * i / (n - 1); return r; }
 export function logspace(a, b, n) { const r = new Float64Array(n); for (let i = 0; i < n; i++) r[i] = Math.pow(10, a + (b - a) * i / (n - 1)); return r; }
 export function map(xs, f) { const r = new Float64Array(xs.length); for (let i = 0; i < xs.length; i++) r[i] = f(xs[i], i); return r; }
+
+// ---------- CSV export ----------
+// csvOf([plot options, …]) → text of a CSV file with one column per curve, headed by the axis labels.
+// Curves that share the same x values share one x column; the others get their own x next to them.
+const cell = (v) => {
+  const s = typeof v === "number" ? (Number.isFinite(v) ? String(+v.toPrecision(7)) : "") : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+};
+const same = (a, b) => a === b || (a.length === b.length && a.every((v, i) => v === b[i]));
+export function csvOf(plots) {
+  const groups = []; // {x, xlabel, tag, cols: [[header, values], …]}
+  for (const o of plots.filter(Boolean)) {
+    const series = o.series || [];
+    series.forEach((s, i) => {
+      const tag = s.label || (series.length > 1 ? `curve ${i + 1}` : "");
+      const name = (axis) => (tag ? `${axis} [${tag}]` : axis), ylabel = name(o.ylabel || "y");
+      if (s.segs) { // eye diagrams: many short traces, told apart by a trace number
+        const col = (f) => s.segs.flatMap(([xs, ys], k) => Array.from(xs, (x, j) => f(k, x, ys[j])));
+        groups.push({ xlabel: o.xlabel || "x", tag, x: col((k, x) => x), cols: [[ylabel, col((k, x, y) => y)], [name("trace"), col((k) => k + 1)]] });
+        return;
+      }
+      const g = groups.find((e) => same(e.x, s.x) && (!o.xlabel || e.xlabel === o.xlabel));
+      if (g) g.cols.push([ylabel, s.y]);
+      else groups.push({ xlabel: o.xlabel || "x", tag, x: s.x, cols: [[ylabel, s.y]] });
+    });
+  }
+  const cols = groups.flatMap((g) => [[groups.length > 1 && g.tag ? `${g.xlabel} [${g.tag}]` : g.xlabel, g.x], ...g.cols]);
+  const rows = [cols.map(([h]) => cell(h))];
+  for (let i = 0, n = Math.max(0, ...cols.map(([, v]) => v.length)); i < n; i++) rows.push(cols.map(([, v]) => (i < v.length ? cell(v[i]) : "")));
+  return rows.map((r) => r.join(",")).join("\r\n") + "\r\n";
+}

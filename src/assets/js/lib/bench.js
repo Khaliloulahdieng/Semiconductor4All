@@ -10,14 +10,15 @@
 //   sim(state) → R,                        // heavy maths, rerun when a control changes
 //   render(R, api)                         // draw everything, rerun every frame when animated
 // }
-import { C, readColors, plot } from "./plot.js";
-import { buildPanel, initialState, renderStatus, renderRO } from "./controls.js";
+import { C, readColors, plot, csvOf } from "./plot.js";
+import { buildPanel, decodeState, encodeState, renderStatus, renderRO } from "./controls.js";
 
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const NS = "http://www.w3.org/2000/svg";
 
-export function mountBench(host, def) {
-  const st = initialState(def.controls);
+// opts: { id, query, link(), onChange() }; `query` and `onChange` connect the controls to a shareable link (see sim.js)
+export function mountBench(host, def, opts = {}) {
+  const st = decodeState(def.controls, opts.query, def.presets);
   st.run = def.animated && !reduce;
 
   const bar = document.createElement("div");
@@ -26,7 +27,7 @@ export function mountBench(host, def) {
     (def.animated ? `<button type="button" data-run>${st.run ? "Pause" : "Run"}</button>` : "");
   host.appendChild(bar);
 
-  const panel = buildPanel(host, def.controls, st, changed, def.presets);
+  const panel = buildPanel(host, def.controls, st, () => { changed(); opts.onChange?.(); }, def.presets, opts.link);
 
   const status = document.createElement("div");
   status.className = "status";
@@ -38,7 +39,7 @@ export function mountBench(host, def) {
   sch.className = "panel";
   sch.setAttribute("aria-label", "Bench schematic");
   sch.innerHTML = `<div class="grp-h" style="margin-bottom:10px"><h2>Bench</h2><p>${def.schematic.caption || "Hover a test point to find its probe card; click to jump to it."}</p></div>` +
-    `<div class="schem"><svg viewBox="${def.schematic.viewBox}" role="img" aria-label="Bench schematic with numbered test points">${def.schematic.svg}<g class="tps"></g></svg></div>`;
+    `<div class="schem"><svg viewBox="${def.schematic.viewBox}" role="group" aria-label="Bench schematic with numbered test points">${def.schematic.svg}<g class="tps"></g></svg></div>`;
   host.appendChild(sch);
   const svg = sch.querySelector("svg");
   const tpg = svg.querySelector(".tps");
@@ -49,7 +50,7 @@ export function mountBench(host, def) {
     g.setAttribute("role", "button");
     g.setAttribute("aria-label", `TP${tp.n} ${tp.label}`);
     g.dataset.tp = tp.n;
-    g.innerHTML = `<circle cx="${tp.x}" cy="${tp.y}" r="13"/><text x="${tp.x}" y="${tp.y}">${tp.n}</text><title>TP${tp.n} · ${tp.label}</title>`;
+    g.innerHTML = `<circle class="hit" cx="${tp.x}" cy="${tp.y}" r="18"/><circle class="dot" cx="${tp.x}" cy="${tp.y}" r="13"/><text x="${tp.x}" y="${tp.y}">${tp.n}</text><title>TP${tp.n} · ${tp.label}</title>`;
     tpg.appendChild(g);
   }
 
@@ -75,14 +76,18 @@ export function mountBench(host, def) {
     if (c.kind === "big") body = `<div class="big"></div><canvas class="cv sm" role="img" aria-label="${c.t} history"></canvas>`;
     if (c.kind === "dual") body = `<canvas class="cv${hc}" role="img" aria-label="${c.t} plot"></canvas><canvas class="cv sm" style="height:120px" role="img" aria-label="${c.t} second plot"></canvas>`;
     el.innerHTML = `<header><span class="chip d-${c.d}">${c.tp ? "TP" + c.tp : c.chip}</span><h3>${c.t}</h3><span class="dom">${c.dn}</span></header>` +
-      `<p class="desc">${c.x}</p><div class="eq">${c.eq || ""}<span class="eqv"></span></div>${body}<dl class="ro"></dl>`;
+      `<p class="desc">${c.x}</p><div class="eq">${c.eq || ""}<span class="eqv"></span></div>${body}<dl class="ro"></dl><button type="button" class="quiet csv" hidden data-csv="${c.id}" aria-label="CSV: download the data of ${c.t}" title="Download this data">CSV ↓</button>`;
     groups[c.s].appendChild(el);
-    cards[c.id] = { el, cvs: [...el.querySelectorAll("canvas")], ro: el.querySelector(".ro"), eqv: el.querySelector(".eqv"), big: el.querySelector(".big") };
+    cards[c.id] = { el, plots: [], csv: el.querySelector(".csv"), cvs: [...el.querySelectorAll("canvas")], ro: el.querySelector(".ro"), eqv: el.querySelector(".eqv"), big: el.querySelector(".big") };
     if (c.tp) {
       el.addEventListener("mouseenter", () => hot(c.tp, true));
       el.addEventListener("mouseleave", () => hot(c.tp, false));
     }
   }
+  cardsHost.addEventListener("click", (e) => {
+    const id = e.target.closest("[data-csv]")?.dataset.csv;
+    if (id) download(`${opts.id || "bench"}-${id}.csv`, csvOf(cards[id].plots));
+  });
   if (def.foot) {
     const f = document.createElement("p");
     f.className = "foot";
@@ -118,7 +123,7 @@ export function mountBench(host, def) {
   // api handed to the device's render()
   const api = {
     st, C, frame: 0, svg,
-    plot: (id, o, k = 0) => plot(cards[id].cvs[k], o),
+    plot: (id, o, k = 0) => { cards[id].plots[k] = o; cards[id].csv.hidden = false; return plot(cards[id].cvs[k], o); },
     canvas: (id, k = 0) => cards[id].cvs[k],
     ro: (id, pairs) => renderRO(cards[id].ro, pairs),
     eqv: (id, text) => { cards[id].eqv.textContent = text; },
@@ -147,6 +152,16 @@ export function mountBench(host, def) {
   return {
     setVisible(v) { visible = v; if (v) { draw(); kick(); } },
     refresh() { if (!host.closest("[hidden]")) draw(); },
+    query: () => encodeState(def.controls, st),
+    load(query) { Object.assign(st, decodeState(def.controls, query, def.presets)); panel.sync(); changed(); },
     state: st, panel,
   };
+}
+
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" })); // the BOM makes Excel read "µ" correctly
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

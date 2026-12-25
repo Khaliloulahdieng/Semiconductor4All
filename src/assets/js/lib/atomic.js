@@ -14,7 +14,7 @@
 // regions: [{x,y,w,h, mat:"si"|"ge"|"ox"|"box"|"poly"|"metal"|"sin"|"clad"|"trap"|"hr", dop:"n"|"p"|"n+"|"p+"|"i", label, fill?}]
 // zones:   [{id, x,y,w,h, type:"e"|"h", dens:0..1, vx, vy, jit}]  (world units per second)
 import { C, readColors, plot, fitCanvas } from "./plot.js";
-import { buildPanel, initialState, renderRO } from "./controls.js";
+import { buildPanel, decodeState, encodeState, renderRO, setPressed } from "./controls.js";
 
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FILL = { si: "m-si", ge: "m-ge", ox: "m-ox", box: "m-box", poly: "m-poly", metal: "m-metal", sin: "m-ox", clad: "m-clad", trap: "m-trap", hr: "m-hr", sic: "m-si", gan: "m-ge" };
@@ -26,12 +26,16 @@ function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 
 const gauss = (r) => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); };
 const inside = (z, x, y) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h;
 
-export function mountAtomic(host, def) {
-  const st = initialState(def.controls);
-  st.cut = def.cuts[0].id;
+// opts: { query, link(), onChange() }; `query` and `onChange` connect the controls to a shareable link (see sim.js)
+export function mountAtomic(host, def, opts = {}) {
   // a device may replace the band diagram with its own views (e.g. a passive optical device)
   const VIEWS = def.views || [["bands", "Bands"], ["carriers", "Carriers"], ["field", "Field &amp; charge"]];
-  st.view = VIEWS[0][0];
+  // the cut and the plot are part of a shared link too, but presets and "Reset" leave them alone
+  const shared = [...def.controls, { items: [
+    { id: "cut", type: "seg", value: def.cuts[0].id, options: def.cuts.map((c) => [c.id, c.label]) },
+    { id: "view", type: "seg", value: VIEWS[0][0], options: VIEWS },
+  ] }];
+  const st = decodeState(shared, opts.query, def.presets);
   st.run = !reduce;
 
   const bar = document.createElement("div");
@@ -39,7 +43,7 @@ export function mountAtomic(host, def) {
   bar.innerHTML = `<p>${def.intro || "Move the bias controls and watch carriers, depletion regions and energy bands respond. Hover the cross-section to magnify the crystal."}</p><button type="button" data-run>${st.run ? "Pause" : "Run"}</button>`;
   host.appendChild(bar);
 
-  buildPanel(host, def.controls, st, changed, def.presets);
+  const panel = buildPanel(host, def.controls, st, () => { changed(); opts.onChange?.(); }, def.presets, opts.link);
 
   const main = document.createElement("div");
   main.className = "atom-main";
@@ -81,14 +85,15 @@ export function mountAtomic(host, def) {
   let lensPt = def.lensAt ? [...def.lensAt] : [def.world.w / 2, def.world.h / 2], lensPinned = false;
 
   function syncButtons() {
-    main.querySelectorAll("[data-cut]").forEach((b) => b.classList.toggle("on", b.dataset.cut === st.cut));
-    main.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === st.view));
+    main.querySelectorAll("[data-cut]").forEach((b) => setPressed(b, b.dataset.cut === st.cut));
+    main.querySelectorAll("[data-view]").forEach((b) => setPressed(b, b.dataset.view === st.view));
   }
   main.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.cut) { st.cut = b.dataset.cut; syncButtons(); drawBands(); drawX(); }
     if (b.dataset.view) { st.view = b.dataset.view; syncButtons(); drawBands(); }
+    opts.onChange?.();
   });
   runBtn.addEventListener("click", () => { st.run = !st.run; runBtn.textContent = st.run ? "Pause" : "Run"; kick(); });
 
@@ -392,6 +397,8 @@ export function mountAtomic(host, def) {
   return {
     setVisible(v) { visible = v; if (v) { drawAll(); kick(); } },
     refresh() { if (!host.closest("[hidden]")) drawAll(); },
+    query: () => encodeState(shared, st),
+    load(query) { Object.assign(st, decodeState(shared, query, def.presets)); panel.sync(); syncButtons(); changed(); },
     state: st,
   };
 }

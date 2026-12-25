@@ -22,10 +22,10 @@ sim: true
     </button>
   </div>
   <section class="sim-panel" id="panel-atomic" role="tabpanel" aria-labelledby="tab-atomic">
-    <div class="sim" data-sim="{{ deviceId }}" data-view="atomic"><p class="sim-loading">Loading simulation…</p></div>
+    <div class="sim" data-sim="{{ deviceId }}" data-view="atomic" data-share data-lazy><p class="sim-loading">Loading simulation…</p></div>
   </section>
   <section class="sim-panel" id="panel-bench" role="tabpanel" aria-labelledby="tab-bench" hidden>
-    <div class="sim" data-sim="{{ deviceId }}" data-view="bench" data-lazy><p class="sim-loading">Loading simulation…</p></div>
+    <div class="sim" data-sim="{{ deviceId }}" data-view="bench" data-share data-lazy><p class="sim-loading">Loading simulation…</p></div>
   </section>
 
   <article class="prose device-notes">
