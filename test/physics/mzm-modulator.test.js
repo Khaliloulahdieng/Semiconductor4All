@@ -22,6 +22,14 @@ test("phase follows the carriers that the Poisson solver removes", () => {
   for (const V of [1, 2, 4]) { const phi = ((2 * Math.PI) / 1.55e-6) * 3e-3 * 2.4e-3 * (index(V) - index(0)); near(solve(V).J.dphi / phi, 1, 0.1, `depletion law over solver at ${V} V`); }
 });
 
+test("the mode density at the junction is that of a real rib", () => {
+  // 2D quasi-TE finite-difference mode solver, 500 × 220 nm rib, 90 nm slab, 1550 nm: dn_eff/dn = 2.72e-3, 2.63e-3 and 2.37e-3
+  // per nm of strip at 0, 40 and 80 nm from the centre. Edges move from 35 to 61 nm between 0 and 2 V.
+  const { J } = solve(2), W0 = solve(0).J.W;
+  const dn = (8.8e-22 * 5e17 + 8.5e-18 * 5e17 ** 0.8) / 2; // mean index step per nm, equal n and p sides
+  near(J.dneff / ((J.W - W0) * dn), 2.55e-3, 0.25e-3, "mode density (1/nm)");
+});
+
 test("capacitance is the depletion capacitance of a 220 nm high junction", () => {
   // ε·h/W: about 185 pF/m at 2 V. Measured: 190 pF/m at 1 V [Ding], about 200 pF/m (Thomson 2011)
   const eps = 11.7 * 8.854e-14;

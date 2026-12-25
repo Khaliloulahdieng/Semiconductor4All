@@ -21,8 +21,8 @@ function lateral(V) {    // V = voltage on the n contact (p contact grounded); V
 }
 // plasma-dispersion effect at 1550 nm (Soref)
 const dnE = (N) => -8.8e-22 * N, dnH = (N) => -8.5e-18 * Math.pow(N, 0.8);
-// one 3 mm arm, used by both views. MODE: fraction of the optical mode per nm of rib width at the junction. An effective-index
-// estimate of the 500 × 220 nm rib gives about 2.9×10⁻³; 2.4×10⁻³ matches simulated V_πL of real devices (≈ 1.7 V·cm). ALPHA0: undepleted free-carrier absorption (Soref), HRIB: junction height
+// one 3 mm arm, used by both views. MODE: dn_eff/dn per nm of rib width swept by the depletion edges. A 2D quasi-TE mode solver
+// on the 500 × 220 nm rib with a 90 nm slab gives 2.7×10⁻³ at the centre and 2.4×10⁻³ 80 nm away from it. ALPHA0: undepleted free-carrier absorption (Soref), HRIB: junction height
 const LARM = 0.3, LAM = 1.55e-4, HRIB = 220e-7, MODE = 2.4e-3; // cm, cm, cm, 1/nm
 const VBI = builtIn(NA, ND), W1 = depletionWidth(1, NA, ND);     // W = W1·√(V_bi + V_R)
 const FN = NA / (NA + ND), FP = ND / (NA + ND);                  // share of W on the n and p sides
@@ -159,7 +159,7 @@ const bench = {
     { label: "25 Gb/s NRZ at quadrature", set: { mode: "nrz", rate: 25, vpp: 2, VR: 2, phB: 0.5, Plas: 10 } },
     { label: "Null bias, 5 GHz sine (frequency doubling)", set: { mode: "sine", rate: 5, vpp: 3, VR: 2, phB: 1, Plas: 10 } },
     { label: "Forward-bias fault", set: { mode: "nrz", rate: 25, vpp: 5, VR: 0.5, phB: 0.5 } },
-    { label: "56 Gb/s: electrode limit", set: { mode: "nrz", rate: 56, vpp: 2, VR: 1, phB: 0.5 } },
+    { label: "56 Gb/s: slow edges", set: { mode: "nrz", rate: 56, vpp: 2, VR: 1, phB: 0.5 } },
   ],
   schematic: {
     viewBox: "0 0 1000 420",
@@ -198,7 +198,7 @@ const bench = {
     { id: "atr", chip: "P–Δφ", s: "ana", d: "an", dn: "static", t: "Transfer curve", x: "The cos² curve with the operating point and the RF excursion mapped onto it. Quadrature (0.5π) is the most linear point.", eq: "P(Δφ) = P<sub>in</sub>·|r·t<sub>1</sub>e<sup>jΔφ</sup> + (1−r)·t<sub>2</sub>|²" },
     { id: "aphv", chip: "φ–V", s: "ana", d: "an", dn: "junction", t: "Phase law and bandwidth", x: "Sub-linear depletion phase law with the arm-1 swing. Higher V_R: less efficient (larger V_π) but less capacitance (faster).", eq: "dφ/dV = K/(2<span class=\"rt\">√</span><span class=\"rad\">V<sub>bi</sub>+V<sub>R</sub></span>),&nbsp; α<sub>RF</sub> = a√f + ½Z<sub>0</sub>R<sub>j</sub>(2πfC<sub>j</sub>)²" },
   ],
-  foot: "Model: φ = K(√(V_bi+V_R) − √V_bi) with K = 1.75 rad/√V per 3 mm arm and V_bi = 0.94 V, both from the 5×10¹⁷/5×10¹⁷ cm⁻³ junction of the atomic view; C_j = ε_Si·h/W (0.19 fF/µm at 2 V); carrier absorption + 2 dB/cm scattering; travelling-wave electrode with 34 Ω loaded impedance, 7.2 Ω·mm junction resistance, metal loss 1.2 Np/cm at 30 GHz, applied as a single pole at the electro-optic 3 dB point; 52/48 MMI split; 4 dB coupling loss; PD 0.9 A/W. Measured devices of this type need more voltage (V_πL of about 2.4 to 2.7 V·cm). Velocity mismatch, RF reflections, heater dynamics and chirp are not modelled. Values are illustrative.",
+  foot: "Model: φ = K(√(V_bi+V_R) − √V_bi) with K = 1.75 rad/√V per 3 mm arm and V_bi = 0.94 V, both from the 5×10¹⁷/5×10¹⁷ cm⁻³ junction of the atomic view; C_j = ε_Si·h/W (0.19 fF/µm at 2 V); carrier absorption + 2 dB/cm scattering; travelling-wave electrode with 34 Ω loaded impedance, 7.2 Ω·mm junction resistance (a simulated value; 15 fitted to measurements), metal loss 1.2 Np/cm at 30 GHz, applied as a single pole at the electro-optic 3 dB point; ideal driver and receiver, so a real 56 Gb/s eye is more closed; 52/48 MMI split; 4 dB coupling loss; PD 0.9 A/W. Measured devices of this type need more voltage (V_πL of about 2.4 to 2.7 V·cm). Velocity mismatch, RF reflections, heater dynamics and chirp are not modelled. Values are illustrative.",
   sim(st) {
     seed = 12345;
     const R = {};
@@ -274,12 +274,12 @@ const bench = {
     api.plot("tp1", { xmin: 0, xmax, ymin: 0, ymax: st.Plas * 1.3, xlabel: tl, ylabel: "P (mW)", series: [{ x: tw, y: sub(R.las), color: C.opt, w: 1.6 }], cursor: tc });
     api.ro("tp1", [["Power", st.Plas.toFixed(1) + " mW"], ["Power", (10 * Math.log10(st.Plas)).toFixed(1) + " dBm"], ["After coupler", R.Pin.toFixed(2) + " mW"]]);
     const lim = Math.max(0.6, (st.vpp / 2) * 1.35);
-    api.plot("tp2", { xmin: 0, xmax, ymin: -lim, ymax: lim, xlabel: tl, ylabel: "v_RF (V)", series: [{ x: tw, y: map(sub(R.raw), (v) => -v * st.vpp / 2), color: C.rf, w: 1.4, dash: [4, 3], alpha: 0.6 }, { x: tw, y: map(sub(R.raw), (v) => v * st.vpp / 2), color: C.rf, w: 1.8 }], cursor: tc });
+    api.plot("tp2", { xmin: 0, xmax, ymin: -lim, ymax: lim, xlabel: tl, ylabel: "v_RF (V)", series: [{ x: tw, y: map(sub(R.raw), (v) => -v * st.vpp / 2), color: C.rf, w: 1.4, dash: [4, 3], alpha: 0.6, label: "arm 2" }, { x: tw, y: map(sub(R.raw), (v) => v * st.vpp / 2), color: C.rf, w: 1.8, label: "arm 1" }], cursor: tc });
     api.ro("tp2", [["Waveform", st.mode === "nrz" ? "NRZ PRBS7" : "Sine"], [st.mode === "nrz" ? "Bit rate" : "Frequency", st.rate + (st.mode === "nrz" ? " Gb/s" : " GHz")], ["Swing per arm", st.vpp.toFixed(1) + " Vpp"]]);
     api.plot("tp3", { xmin: 0, xmax, ymin: -st.VR - st.vpp / 2 - 0.6, ymax: Math.max(0.6, -st.VR + st.vpp / 2 + 0.4), xlabel: tl, ylabel: "V_PN1 (V)", series: [{ x: tw, y: sub(R.v1), color: C.ph, w: 1.8 }], hlines: [{ y: 0, color: C.bad, dash: [3, 3], label: "0 V: forward above" }, { y: -st.VR, color: C.dc, dash: [2, 3] }], cursor: tc });
     api.eqv("tp3", `C_j(${st.VR.toFixed(1)} V) = ${R.cj.toFixed(0)} fF, RF loss at ${R.bw.toFixed(1)} GHz = 6.4 dB → that is f_EO`);
     api.ro("tp3", [["DC level", f(-st.VR, 1) + " V"], ["Most positive", f(Math.max(...sub(R.v1)), 2) + " V", R.fwd ? "warn" : ""], ["Bandwidth", R.bw.toFixed(1) + " GHz"]]);
-    api.plot("tp4", { xmin: 0, xmax, xlabel: tl, ylabel: "phase (π rad)", series: [{ x: tw, y: map(sub(R.f1), (v) => v / PI), color: C.opt, w: 1.2, alpha: 0.8 }, { x: tw, y: map(sub(R.f2), (v) => v / PI), color: C.opt2, w: 1.2, alpha: 0.8 }, { x: tw, y: sub(R.dph), color: C.ph, w: 2.2 }], cursor: tc });
+    api.plot("tp4", { xmin: 0, xmax, xlabel: tl, ylabel: "phase (π rad)", series: [{ x: tw, y: map(sub(R.f1), (v) => v / PI), color: C.opt, w: 1.2, alpha: 0.8, label: "φ₁" }, { x: tw, y: map(sub(R.f2), (v) => v / PI), color: C.opt2, w: 1.2, alpha: 0.8, label: "φ₂" }, { x: tw, y: sub(R.dph), color: C.ph, w: 2.2, label: "Δφ" }], cursor: tc });
     api.eqv("tp4", `Δφ(t) at cursor = ${R.dph[cur].toFixed(3)} π`);
     api.ro("tp4", [["φ₁ at V_R", (phiJ(st.VR) / PI).toFixed(3) + " π"], ["Δφ swing", (Math.max(...sub(R.dph)) - Math.min(...sub(R.dph))).toFixed(3) + " π"], ["Bias phase", st.phB.toFixed(2) + " π"]]);
     api.plot("tp5", { xmin: 0, xmax, ymin: 0, xlabel: tl, ylabel: "P_out (mW)", series: [{ x: tw, y: sub(R.P), color: C.opt, w: 1.8, fill: C.opt }], cursor: tc });
@@ -299,7 +299,7 @@ const bench = {
     api.plot("atr", { xmin: 0, xmax: 2, ymin: 0, xlabel: "Δφ (π rad)", ylabel: "P_out (mW)", series: [{ x: R.tr, y: R.trP, color: C.ink, w: 1.8 }], vbands: [{ x0: lo, x1: hi, color: C.ph, a: 0.18 }], points: [{ x: dc, y: power(st.VR, st.VR, dc * PI, R.Pin), color: C.ph, label: "bias" }] });
     api.ro("atr", [["Static ER", R.ER.toFixed(1) + " dB"], ["Insertion loss", R.IL.toFixed(1) + " dB"], ["RF excursion", (hi - lo).toFixed(3) + " π"]]);
     const s = R.slope;
-    api.plot("aphv", { xmin: -0.5, xmax: 5.5, ymin: 0, xlabel: "V_R (V)", ylabel: "φ (rad)", series: [{ x: R.vr, y: R.ph, color: C.ink, w: 1.8 }, { x: R.vr, y: map(R.vr, (v) => phiJ(st.VR) + s * (v - st.VR)), color: C.ph, w: 1, dash: [4, 3] }], vbands: [{ x0: st.VR - st.vpp / 2, x1: st.VR + st.vpp / 2, color: C.rf, a: 0.15 }], points: [{ x: st.VR, y: phiJ(st.VR), color: C.ph }] });
+    api.plot("aphv", { xmin: -0.5, xmax: 5.5, ymin: 0, xlabel: "V_R (V)", ylabel: "φ (rad)", series: [{ x: R.vr, y: R.ph, color: C.ink, w: 1.8, label: "phase law" }, { x: R.vr, y: map(R.vr, (v) => phiJ(st.VR) + s * (v - st.VR)), color: C.ph, w: 1, dash: [4, 3], label: "slope at V_R" }], vbands: [{ x0: st.VR - st.vpp / 2, x1: st.VR + st.vpp / 2, color: C.rf, a: 0.15 }], points: [{ x: st.VR, y: phiJ(st.VR), color: C.ph }] });
     api.eqv("aphv", `dφ/dV = ${s.toFixed(3)} rad/V → V_π = ${R.Vpi.toFixed(2)} V; C_j = ${R.cj.toFixed(0)} fF → f_EO = ${R.bw.toFixed(1)} GHz`);
     api.ro("aphv", [["Slope", s.toFixed(3) + " rad/V"], ["V_π (1 arm)", R.Vpi.toFixed(2) + " V"], ["V_πL at V_R", (R.Vpi * LARM).toFixed(2) + " V·cm"], ["C_j", R.cj.toFixed(0) + " fF"]]);
   },
