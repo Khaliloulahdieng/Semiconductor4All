@@ -6,7 +6,7 @@ const TOX = 2.0, COX = (3.9 * eps0) / (TOX * 1e-7), ES = MAT.Si.eps * eps0;
 // depletion region under the gate; an inversion layer (thicker at low doping) may sit between it and the oxide
 const gateSpan = (spans) => spans.find((s) => s[0] < TOX + 10);
 const fmtV = (v) => f(v, 2) + " V";
-const fmtN = (v) => (v / 1e17).toFixed(0) + "×10¹⁷ cm⁻³";
+const fmtN = (v) => (v < 1e18 ? (v / 1e17).toFixed(0) + "×10¹⁷ cm⁻³" : (v / 1e18).toFixed(1) + "×10¹⁸ cm⁻³");
 
 // ---------- compact model ----------
 function vtLong(Na, VSB) {

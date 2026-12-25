@@ -181,7 +181,7 @@ const bench = {
   <rect class="bx" x="470" y="30" width="130" height="50" rx="5"/><text class="lb" x="535" y="52" text-anchor="middle">DC supply</text><text class="sub" x="535" y="70" text-anchor="middle">−V_R</text>
   <rect class="bx chip" x="390" y="110" width="110" height="30" rx="4"/><text class="lb" x="445" y="130" text-anchor="middle">Bias-tees</text>
   <path class="rf" d="M365,80 V125 H390"/><path class="dc" d="M535,80 V125 H500"/>
-  <path class="mix" d="M445,140 V186"/><path class="mix" d="M520,140 V170 H580 V395 H450 V344"/>
+  <path class="mix" d="M445,140 V186"/><path class="mix" d="M490,140 V170 H580 V395 H450 V344"/>
   <rect class="bx" x="640" y="30" width="110" height="50" rx="5"/><text class="lb" x="695" y="52" text-anchor="middle">Heater supply</text><text class="sub" x="695" y="70" text-anchor="middle">sets φ_h</text>
   <path class="th" d="M695,80 V160 H625 V188"/>
   <text class="cap" x="20" y="400">Push-pull: arm 1 gets +v_RF, arm 2 gets −v_RF, both on the same −V_R.</text>`,

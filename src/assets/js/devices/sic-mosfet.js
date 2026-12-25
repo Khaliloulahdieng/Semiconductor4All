@@ -35,6 +35,7 @@ function mosCut(VGS, Dit) { // trapped charge follows the surface: states below 
   return { g, s, ns, nit };
 }
 
+const fmtSheet = (v) => (v < 1e3 ? "≈ 0" : v.toExponential(1) + " cm⁻²");
 const atomic = {
   intro: "Half-cell of a planar SiC MOSFET. Silicon carbide's band gap (3.3 eV) and critical field (≈ 2.5 MV/cm, 10× silicon's at this voltage) let a 10 µm drift layer block 1200 V; silicon would need ~100 µm. The weak point is the gate: the SiC/SiO₂ interface traps many electrons, so channel mobility is low. Not to scale.",
   controls: [
@@ -98,7 +99,7 @@ const atomic = {
   },
   readouts(S, st) {
     return [["Peak field", (S.Emax / 1e6).toFixed(2) + " MV/cm", S.Emax > EC_SIC ? "warn" : "good"], ["vs SiC critical field", ((S.Emax / EC_SIC) * 100).toFixed(0) + " %"], ["Silicon would need", (st.VDS > 0 ? ((st.VDS * 2) / ecSi(st.VDS)) * 1e4 : 0).toFixed(st.VDS < 100 ? 1 : 0) + " µm of drift"],
-      ["Channel electrons", S.M.ns.toExponential(1) + " cm⁻²"], ["Electrons lost to traps", S.M.nit.toExponential(1) + " cm⁻²"]];
+      ["Channel electrons", fmtSheet(S.M.ns)], ["Electrons lost to traps", fmtSheet(S.M.nit)]];
   },
   foot: "Vertical 1D Poisson in 4H-SiC (E_g 3.26 eV): n⁺ | p-well 2×10¹⁷ | 10 µm drift 8×10¹⁵ | n⁺. Gate cut: 50 nm oxide on a 5×10¹⁶ p-well surface, interface traps spread evenly over the 0.6 eV below E_c and filled up to the Fermi level (a negative sheet at the interface). Incomplete ionisation of dopants in SiC is ignored. Illustrative values.",
 };

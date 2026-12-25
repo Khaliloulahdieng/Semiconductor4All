@@ -5,7 +5,7 @@ order: 2
 title: Mach-Zehnder modulator
 summary: Two silicon waveguides with PN junctions. Reverse bias sweeps carriers out of the light's path, shifting its phase; recombining the arms turns that phase into on/off light.
 specs: ["depletion PN", "push-pull", "1550 nm", "25–56 Gb/s"]
-thumb: '<svg viewBox="0 0 160 80"><path d="M6 40h18c10 0 10-20 22-20h68c12 0 12 20 22 20h18M24 40c10 0 10 20 22 20h68c12 0 12-20 22-20" fill="none" stroke="var(--opt)" stroke-width="3"/><rect x="52" y="14" width="56" height="12" rx="2" fill="color-mix(in srgb,var(--rf) 18%,transparent)" stroke="var(--rf)"/><rect x="52" y="54" width="56" height="12" rx="2" fill="color-mix(in srgb,var(--rf) 18%,transparent)" stroke="var(--rf)"/><g font-family="monospace" font-size="7" fill="currentColor" text-anchor="middle"><text x="80" y="22.5">PN +v</text><text x="80" y="62.5">PN −v</text><text x="80" y="43">Δφ → P</text></g></svg>'
+thumb: '<svg viewBox="0 0 160 80"><path d="M6 40h18c10 0 10-20 22-20h68c12 0 12 20 22 20h18M24 40c10 0 10 20 22 20h68c12 0 12-20 22-20" fill="none" stroke="var(--opt)" stroke-width="3"/><rect x="52" y="14" width="56" height="12" rx="2" fill="color-mix(in srgb,var(--rf) 18%,transparent)" stroke="var(--rf)"/><rect x="52" y="54" width="56" height="12" rx="2" fill="color-mix(in srgb,var(--rf) 18%,transparent)" stroke="var(--rf)"/><g font-family="monospace" font-size="7" fill="currentColor" text-anchor="middle"><text x="80" y="11">PN +v</text><text x="80" y="74">PN −v</text><text x="80" y="43">Δφ → P</text></g></svg>'
 ---
 
 ## What it is

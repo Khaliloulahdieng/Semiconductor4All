@@ -5,7 +5,7 @@ order: 7
 title: SiGe HBT
 summary: A bipolar transistor with a thin silicon-germanium base. Grading the germanium builds in a field that rushes electrons across the base, pushing f_T and f_max past 300 GHz in a silicon process.
 specs: ["npn BiCMOS", "graded-Ge base", "20 nm base", "f_T > 200 GHz"]
-thumb: '<svg viewBox="0 0 160 80"><rect x="0" y="66" width="160" height="14" fill="var(--m-np)"/><rect x="20" y="36" width="120" height="30" fill="var(--m-n)"/><rect x="20" y="30" width="120" height="6" fill="var(--m-ge)"/><rect x="60" y="12" width="40" height="18" fill="var(--m-np)"/><rect x="20" y="22" width="34" height="8" fill="var(--m-pp)"/><rect x="106" y="22" width="34" height="8" fill="var(--m-pp)"/><path d="M80 34v26" stroke="var(--e)" stroke-width="2"/><g font-family="monospace" font-size="7" fill="currentColor" text-anchor="middle"><text x="80" y="23">E</text><text x="37" y="19">B</text><text x="123" y="19">B</text><text x="120" y="52">C</text><text x="80" y="35">SiGe</text></g></svg>'
+thumb: '<svg viewBox="0 0 160 80"><rect x="0" y="66" width="160" height="14" fill="var(--m-np)"/><rect x="20" y="36" width="120" height="30" fill="var(--m-n)"/><rect x="20" y="30" width="120" height="6" fill="var(--m-ge)"/><rect x="60" y="12" width="40" height="18" fill="var(--m-np)"/><rect x="20" y="22" width="34" height="8" fill="var(--m-pp)"/><rect x="106" y="22" width="34" height="8" fill="var(--m-pp)"/><path d="M80 34v26" stroke="var(--e)" stroke-width="2"/><g font-family="monospace" font-size="7" fill="currentColor" text-anchor="middle"><text x="80" y="23">E</text><text x="37" y="19">B</text><text x="123" y="19">B</text><text x="120" y="52">C</text><text x="118" y="35.5">SiGe</text></g></svg>'
 ---
 
 ## What it is

@@ -227,7 +227,7 @@ const bench = {
       vbands: [{ x0: 0, x1: 4, color: C.ok, a: 0.12, label: "read" }, { x0: 9, x1: 15, color: C.rf, a: 0.12, label: "program/erase" }], points: [{ x: Math.abs(T.E[cur]) / 1e6, y: Math.max(T.J[cur], 1e-14), color: C.e }] });
     api.ro("a1", [["J at 3 MV/cm", fnJ(3e6).toExponential(0) + " A/cm²"], ["J at 10 MV/cm", fnJ(1e7).toExponential(1) + " A/cm²"]]);
     api.plot("a2", { xlog: true, xmin: 1, xmax: 1e9, ymin: 0, ymax: 8, xlabel: "time (s)", ylabel: "V_t (V)", legend: true,
-      series: [{ x: R.tret, y: R.ret85, color: C.muted, w: 1.2, dash: [3, 3], label: "85 °C" }, { x: R.tret, y: R.ret, color: C.heat, w: 2.2, label: st.Tret + " °C" }],
+      series: [{ x: R.tret, y: R.ret85, color: C.muted, w: 1.2, dash: [3, 3], label: "85 °C" }, { x: R.tret, y: R.ret, color: C.heat, w: 2.2, label: st.Tret === 85 ? "this bake" : st.Tret + " °C" }],
       vlines: [{ x: 3.15e8, color: C.ink, dash: [2, 3] }], labels: [{ x: 2e8, y: 0.6, text: "10 years", color: C.ink, align: "right" }], hlines: [{ y: st.Vread, color: C.bad, dash: [3, 3], label: "V_read" }] });
     const lost = R.ret.findIndex((v) => v < st.Vread);
     api.ro("a2", [["Bit lost after", R.vtStart < st.Vread ? "not programmed" : lost < 0 ? "> 30 years" : fTime(R.tret[lost])], ["Bake", st.Tret + " °C"]]);

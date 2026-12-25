@@ -28,6 +28,7 @@ function mosCut(VGS) {
   return { g, s, ns };
 }
 
+const fmtSheet = (v) => (v < 1e3 ? "≈ 0" : v.toExponential(1) + " cm⁻²");
 const atomic = {
   intro: "Half-pitch cross-section of a trench MOSFET. Current flows vertically: from the source at the top, down a channel along the trench sidewall, through the lightly doped drift region, to the drain on the back. The drift region is what blocks the voltage when the device is off. Not to scale.",
   controls: [
@@ -109,7 +110,7 @@ const atomic = {
     const span = S.spans.find((sp) => sp[0] < L_SRC + L_BODY + 50 && sp[1] > L_SRC + L_BODY);
     return [["Peak field", (S.Emax / 1e5).toFixed(2) + "×10⁵ V/cm", S.Emax > ECRIT ? "warn" : S.Emax > 0.9 * ECRIT ? "" : "good"],
       ["Depletion into drift", span ? ((span[1] - L_SRC - L_BODY) / 1000).toFixed(2) + " µm" : "—"],
-      ["Channel electrons", S.M.ns.toExponential(1) + " cm⁻²"], ["I_D (model)", fSI(S.id, "A")]];
+      ["Channel electrons", fmtSheet(S.M.ns)], ["I_D (model)", fSI(S.id, "A")]];
   },
   foot: "Vertical 1D Poisson through the body (n⁺ 10²⁰ | p-body 2×10¹⁷ | n⁻ drift 5×10¹⁵, 5 µm | n⁺ 10¹⁹), quasi-Fermi levels at the contacts. Gate cut: 50 nm trench oxide on the p-body with an n⁺-poly gate. Avalanche is flagged at 3.7×10⁵ V/cm, not modelled. Illustrative values.",
 };
