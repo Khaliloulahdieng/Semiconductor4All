@@ -22,15 +22,17 @@ Because the depletion width grows as √V, the phase law is sub-linear: efficien
 
 A 3 mm junction holds about 0.55 pF at 2 V, far too much to charge as one lump: a 50 Ω driver alone would limit it to about 6 GHz. Real devices this long use a **travelling-wave electrode**, where the RF signal runs along the arm with the light. Speed is then set by the RF loss of the loaded line, which grows as C_j² at high frequency. The electro-optic 3 dB bandwidth is where that loss reaches 6.4 dB, about 28 GHz here at 2 V.
 
+That is well below the usual target of 0.6 to 0.7 times the bit rate for 56 Gb/s, so the edges fill much of the bit. The eye stays open on this bench because the driver and the receiver are ideal; in a real link they take their share.
+
 ## Things to look for
 
 - **Atomic physics:** watch the depletion region open inside the optical mode, and the quasi-Fermi levels split by qV_R.
-- **Bench:** move the bias phase to 1.0π with a sine drive to see frequency doubling, or push the swing past V_R to forward-bias a junction (the PN block turns red).
+- **Bench:** move the bias phase to 1.0π with a sine drive to see frequency doubling, or raise the swing above 2·V_R to forward-bias a junction at the peaks (the PN block turns red).
 
 The bench reuses the layout of the original *SiPh MZM Test Bench*; its junction numbers now come from the atomic view.
 
 ## Sources
 
-- [R. Ding, PhD thesis, University of Washington, 2014](https://digital.lib.washington.edu/researchworks/bitstreams/14c85fdb-993a-4038-b1be-52483dac2265/download): a 3 mm travelling-wave silicon modulator with a 500 nm rib, 90 nm slab and 5×10¹⁷/3×10¹⁷ cm⁻³ junction. Plasma-dispersion coefficients, capacitance (190 pF/m at 1 V), junction resistance, electrode loss, the 6.4 dB rule, 30 GHz bandwidth at 1 V, V_πL of 1.7 V·cm simulated and 2.7 V·cm measured.
+- [R. Ding, PhD thesis, University of Washington, 2014](https://digital.lib.washington.edu/researchworks/bitstreams/14c85fdb-993a-4038-b1be-52483dac2265/download): a 3 mm travelling-wave silicon modulator with a 500 nm rib, 90 nm slab and 5×10¹⁷/3×10¹⁷ cm⁻³ junction. Plasma-dispersion coefficients, capacitance (190 pF/m at 1 V), junction resistance (7.2 Ω·mm simulated, 15 fitted to measurements), electrode loss, the 6.4 dB rule, 30 GHz bandwidth at 1 V, V_πL of 1.7 V·cm simulated and 2.7 V·cm measured.
 - [Thomson et al., Optics Express 2011](https://eprints.soton.ac.uk/337777/1/oe_19_12_11507.pdf): 1 and 3.5 mm phase shifters, about 200 pF/m, 2.7 V·cm, 40 Gb/s.
-- [Patel et al., 41 GHz silicon photonic modulator](https://research.ucc.ie/en/publications/design-analysis-and-transmission-system-performance-of-a-41-ghz-s/): 38 GHz at 2 V and 41 GHz at 4 V from a 4 mm travelling-wave device.
+- [Patel et al., 41 GHz silicon photonic modulator](https://research.ucc.ie/en/publications/design-analysis-and-transmission-system-performance-of-a-41-ghz-s/): 38 GHz at 2 V and 41 GHz at 4 V from a 4 mm travelling-wave device, with open eyes up to 60 Gb/s.

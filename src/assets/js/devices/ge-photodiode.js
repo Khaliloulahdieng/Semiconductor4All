@@ -89,11 +89,11 @@ const atomic = {
         { id: "nn", type: "e", x: 60, y: 15, w: 80, h: 7, dens: 0.9 },
         { id: "pp", type: "h", x: 10, y: 45, w: 180, h: 15, dens: 0.85 },
       ],
-      arrows: st.VR > -0.2 ? [{ x1: 150, y1: 40, x2: 150, y2: 26, color: "e", label: "e⁻ → n⁺" }, { x1: 160, y1: 26, x2: 160, y2: 40, color: "h", label: "h⁺ → p⁺" }] : [],
+      arrows: st.VR > -0.2 ? [{ x1: 38, y1: 40, x2: 38, y2: 26, color: "e", label: "e⁻ → n⁺" }, { x1: 148, y1: 26, x2: 148, y2: 40, color: "h", label: "h⁺ → p⁺" }] : [],
       labels: [
         { x: 100, y: 34, text: "intrinsic Ge", size: 10 }, { x: 150, y: 18, text: "n⁺ Ge", size: 9, align: "left" },
         { x: 40, y: 53, text: "p⁺ Si waveguide", size: 10 }, { x: 100, y: 72, text: "buried oxide", size: 10, color: "muted" },
-        { x: 100, y: 57, text: st.P > 0 ? `λ = ${st.lam} nm, light into the page ⊙` : "dark", size: 9, color: "opt" },
+        { x: 100, y: 65, text: st.P > 0 ? `λ = ${st.lam} nm, light into the page ⊙` : "dark", size: 9, color: "opt" },
       ],
       terminals: [{ x: 100, y: 4, text: `n ${f(st.VR, 2)} V` }, { x: 22, y: 12, text: "p 0 V" }],
     };
@@ -155,7 +155,7 @@ const bench = {
     { id: "a1", chip: "f–V", s: "ana", d: "an", dn: "speed", t: "Bandwidth vs bias", x: "Transit time across the i-Ge (holes are the slow carrier) and RC charging. More bias = faster carriers until velocity saturates.", eq: "f<sub>tr</sub> ≈ 0.45·v̄/W<sub>i</sub>,&nbsp; f<sub>RC</sub> = 1/(2π(R<sub>L</sub>+R<sub>s</sub>)C),&nbsp; C = ε<sub>Ge</sub>A/W<sub>i</sub>" },
     { id: "a2", chip: "η–L", s: "ana", d: "an", dn: "trade-off", t: "Length: efficiency vs capacitance", x: "A longer Ge section absorbs more light but adds capacitance. The marker is the current length.", eq: "η(L) = 0.9(1 − e<sup>−ΓαL</sup>),&nbsp; C ∝ L" },
   ],
-  foot: "Model: strained Ge-on-Si absorption (direct edge 0.78 eV), mode overlap Γ = 0.35, 3 µm wide × 0.4 µm thick intrinsic Ge, saturation velocities 6×10⁶ cm/s, 50 Ω load + 30 Ω series, 8 fF pad; dark current scales with length and bias; receiver noise = thermal noise of the 50 Ω load (≈ 4 µA rms). Illustrative values.",
+  foot: "Model: strained Ge-on-Si absorption (direct edge 0.78 eV), mode overlap Γ = 0.35, 3 µm wide × 0.4 µm thick intrinsic Ge, saturation velocities 6×10⁶ cm/s, 50 Ω load + 30 Ω series, 8 fF pad; dark current scales with length and bias; receiver noise = thermal noise of the 50 Ω load (≈ 4 µA rms); shot noise, about 3 µA on a '1' at 0.5 mW, and amplifier noise are left out. Illustrative values.",
   sim(st) {
     seed = 99;
     const o = optics(st), bw = bandwidth(Math.max(st.VR, 0), st.L);
@@ -217,10 +217,10 @@ const bench = {
     api.plot("tp3", { xmin: 0, xmax: 2, ymin: Math.min(0, R.eye.m0 * 1.3), xlabel: "time (UI)", ylabel: "i (µA)", series: [{ segs: R.eye.segs, color: C.rf, w: 1, alpha: 0.35 }], hlines: [{ y: R.eye.m1, color: C.ok, dash: [3, 3], label: "'1'" }, { y: R.eye.m0, color: C.bad, dash: [3, 3], label: "'0'" }] });
     api.eqv("tp3", `f_tr = ${R.bw.ftr.toFixed(0)} GHz, f_RC = ${R.bw.frc.toFixed(0)} GHz → f₃dB = ${R.bw.f3.toFixed(1)} GHz for ${st.rate} Gb/s`);
     api.ro("tp3", [["Q-factor", R.eye.Q.toFixed(1), R.eye.Q < 6 ? "warn" : "good"], ["OMA", (R.eye.m1 - R.eye.m0).toFixed(0) + " µA"], ["Eye height", R.eye.EH.toFixed(0) + " µA", R.eye.EH <= 0 ? "warn" : ""]]);
-    api.plot("tp4", { xmin: 1250, xmax: 1650, ymin: 0, ymax: 1.25, xlabel: "λ (nm)", ylabel: "ℛ (A/W)", series: [{ x: R.lams, y: map(R.lams, (l) => l / 1239.84), color: C.muted, w: 1, dash: [3, 3] }, { x: R.lams, y: R.Rl, color: C.ph, w: 2.2, fill: C.ph }], vlines: [{ x: 1590, color: C.muted, dash: [2, 3], label: "Ge edge" }], points: [{ x: st.lam, y: R.o.R, color: C.ink, label: R.o.R.toFixed(2) + " A/W" }] });
+    api.plot("tp4", { xmin: 1250, xmax: 1650, ymin: 0, ymax: 1.25, xlabel: "λ (nm)", ylabel: "ℛ (A/W)", series: [{ x: R.lams, y: map(R.lams, (l) => l / 1239.84), color: C.muted, w: 1, dash: [3, 3], label: "100 % efficiency" }, { x: R.lams, y: R.Rl, color: C.ph, w: 2.2, fill: C.ph, label: "model" }], vlines: [{ x: 1590, color: C.muted, dash: [2, 3] }], labels: [{ x: 1590, y: 0.12, text: "Ge edge", align: "right", dx: -6 }], points: [{ x: st.lam, y: R.o.R, color: C.ink, label: R.o.R.toFixed(2) + " A/W" }] });
     api.eqv("tp4", `α(${st.lam} nm) = ${R.o.a.toFixed(0)} cm⁻¹ → ΓαL = ${(GAMMA * R.o.a * st.L * 1e-4).toFixed(2)}, η = ${(R.o.eta * 100).toFixed(0)} %. Dashed: 100 % efficiency.`);
     api.ro("tp4", [["α", R.o.a.toFixed(0) + " cm⁻¹"], ["η", (R.o.eta * 100).toFixed(1) + " %"], ["ℛ", R.o.R.toFixed(3) + " A/W"]]);
-    api.plot("a1", { xmin: 0, xmax: 3, ymin: 0, xlabel: "V_R (V)", ylabel: "f (GHz)", legend: true, series: [{ x: R.vr, y: R.ftr, color: C.opt, w: 1.4, dash: [4, 3], label: "transit" }, { x: R.vr, y: R.frc, color: C.dc, w: 1.4, dash: [2, 3], label: "RC" }, { x: R.vr, y: R.f3, color: C.ink, w: 2.2, label: "f₃dB" }], points: [{ x: Math.max(st.VR, 0), y: R.bw.f3, color: C.ph }] });
+    api.plot("a1", { xmin: 0, xmax: 3, ymin: 0, ymax: 1.25 * Math.max(R.ftr[60], R.frc[60]), xlabel: "V_R (V)", ylabel: "f (GHz)", legend: true, series: [{ x: R.vr, y: R.ftr, color: C.opt, w: 1.4, dash: [4, 3], label: "transit" }, { x: R.vr, y: R.frc, color: C.dc, w: 1.4, dash: [2, 3], label: "RC" }, { x: R.vr, y: R.f3, color: C.ink, w: 2.2, label: "f₃dB" }], points: [{ x: Math.max(st.VR, 0), y: R.bw.f3, color: C.ph }] });
     api.ro("a1", [["f_transit", R.bw.ftr.toFixed(0) + " GHz"], ["f_RC", R.bw.frc.toFixed(0) + " GHz"], ["f₃dB", R.bw.f3.toFixed(1) + " GHz"]]);
     api.plot("a2", { xmin: 2, xmax: 60, ymin: 0, xlabel: "Ge length L (µm)", ylabel: "η (%) · f₃dB (GHz)", legend: true, series: [{ x: R.Ls, y: R.etaL, color: C.ph, w: 2, label: "η %" }, { x: R.Ls, y: R.f3L, color: C.ink, w: 2, label: "f₃dB GHz" }], vlines: [{ x: st.L, color: C.muted, dash: [2, 3] }] });
     api.ro("a2", [["η", (R.o.eta * 100).toFixed(1) + " %"], ["C", (R.bw.C * 1e15).toFixed(1) + " fF"]]);

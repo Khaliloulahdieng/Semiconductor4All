@@ -137,7 +137,7 @@ const bench = {
     { id: "a1", chip: "BOX", s: "ana", d: "an", dn: "wafer", t: "Directionality vs BOX thickness", x: "Light emitted downward reflects off the substrate and interferes with the upward beam. The BOX thickness sets constructive or destructive interference.", eq: "D = U/(U + 1 − r²),&nbsp; U = 1 + r² + 2r·cos(4πn<sub>ox</sub>t<sub>BOX</sub>/λ − φ),&nbsp; r = 0.41" },
     { id: "a2", chip: "Δx", s: "ana", d: "an", dn: "assembly", t: "Fibre alignment tolerance", x: "Coupling vs fibre position along the grating: the 1 dB window is what packaging must hold.", eq: "η(x<sub>f</sub>) ∝ η<sub>ov</sub>(α, x<sub>f</sub>)" },
   ],
-  foot: "Model: average effective index (220 nm slab in oxide, 2.85; 2.54 where etched 70 nm), first-order diffraction into air, leakage α = 0.11 µm⁻¹ × (etch/70 nm)² × sin²(π·ff), substrate reflection r = 0.41 with constructive interference at a 1.94 µm BOX, Gaussian fibre (MFD 10.4 µm). Back-reflection and polarisation are ignored. Illustrative values.",
+  foot: "Model: average effective index (220 nm slab in oxide, 2.85; 2.54 where etched 70 nm), first-order diffraction into air, leakage α = 0.11 µm⁻¹ × (etch/70 nm)² × sin²(π·ff), substrate reflection r = 0.41 with constructive interference at a 1.94 µm BOX, Gaussian fibre (MFD 10.4 µm), 5 % fixed loss. Back-reflection and polarisation are ignored. Illustrative values.",
   sim(st) {
     const g = { ...st };
     const R = { c: couple(st.lam / 1000, g) };
@@ -147,30 +147,31 @@ const bench = {
     let pk = -99, lpk = st.lam; R.eta.forEach((v, i) => { if (v > pk) { pk = v; lpk = R.lams[i]; } });
     const inBand = R.lams.filter((l, i) => R.eta[i] > pk - 1);
     R.pk = pk; R.lpk = lpk; R.bw1 = inBand.length ? inBand[inBand.length - 1] - inBand[0] : 0;
+    R.bwTxt = (inBand[0] === R.lams[0] || inBand[inBand.length - 1] === R.lams[140] ? "> " : "") + R.bw1.toFixed(0) + " nm"; // band cut by the 1480 to 1620 nm window
     R.boxes = linspace(0.8, 3.2, 121); R.D = map(R.boxes, (b) => directionality(st.lam / 1000, { ...g, box: b }));
     R.xs = linspace(0, 20, 81); R.al = map(R.xs, (x) => dB(couple(st.lam / 1000, { ...g, xf: x }).eta));
     return R;
   },
   render(R, api) {
     const { st, C } = api, c = R.c;
-    api.status([["Coupling loss", (-dB(c.eta)).toFixed(2) + " dB", -dB(c.eta) > 6 ? "warn" : "good"], ["Peak / at λ", R.pk.toFixed(2) + " dB @ " + R.lpk.toFixed(0) + " nm", ""],
-      ["1 dB bandwidth", R.bw1.toFixed(0) + " nm", ""], ["Grating angle", isNaN(c.th) ? "—" : c.th.toFixed(1) + "°", ""], ["Directionality", (c.D * 100).toFixed(0) + " %", c.D < 0.5 ? "warn" : ""], ["Mode overlap", (c.ov * 100).toFixed(0) + " %", ""]]);
+    api.status([["Coupling loss", (-dB(c.eta)).toFixed(2) + " dB", -dB(c.eta) > 6 ? "warn" : "good"], ["Spectral peak", R.pk.toFixed(2) + " dB @ " + R.lpk.toFixed(0) + " nm", ""],
+      ["1 dB bandwidth", R.bwTxt, ""], ["Grating angle", isNaN(c.th) ? "—" : c.th.toFixed(1) + "°", ""], ["Directionality", (c.D * 100).toFixed(0) + " %", c.D < 0.5 ? "warn" : ""], ["Mode overlap", (c.ov * 100).toFixed(0) + " %", ""]]);
     api.q(".pwtxt").textContent = (-dB(c.eta)).toFixed(2) + " dB loss";
     api.plot("tp1", { xmin: 1480, xmax: 1620, ymin: -10, ymax: 30, xlabel: "λ (nm)", ylabel: "θ (°)", series: [{ x: R.lams, y: R.th, color: C.ph, w: 2.2 }], hbands: [{ y0: st.theta - 2.7, y1: st.theta + 2.7, color: C.opt, a: 0.15 }], hlines: [{ y: st.theta, color: C.opt, dash: [4, 3], label: "fibre" }], points: isNaN(c.th) ? [] : [{ x: st.lam, y: c.th, color: C.ink }] });
     api.ro("tp1", [["Grating θ at λ", isNaN(c.th) ? "—" : c.th.toFixed(2) + "°"], ["Fibre θ", st.theta.toFixed(1) + "°"], ["Angle match", (c.ang * 100).toFixed(0) + " %"]]);
     const x = linspace(0, 30, 200), Sx = map(x, (v) => 2 * c.a * Math.exp(-2 * c.a * v)), smax = Math.max(...Sx);
-    api.plot("tp2", { xmin: 0, xmax: 30, ymin: 0, ymax: 1.05, xlabel: "x along grating (µm)", ylabel: "normalised", series: [{ x, y: map(Sx, (v) => v / smax), color: C.ph, w: 2, fill: C.ph }, { x, y: map(x, (v) => Math.exp(-2 * ((v - st.xf) ** 2) / (W0 * W0))), color: C.opt, w: 1.8, dash: [4, 3] }] });
+    api.plot("tp2", { xmin: 0, xmax: 30, ymin: 0, ymax: 1.05, xlabel: "x along grating (µm)", ylabel: "normalised", series: [{ x, y: map(Sx, (v) => v / smax), color: C.ph, w: 2, fill: C.ph, label: "emission" }, { x, y: map(x, (v) => Math.exp(-2 * ((v - st.xf) ** 2) / (W0 * W0))), color: C.opt, w: 1.8, dash: [4, 3], label: "fibre mode" }] });
     api.eqv("tp2", `α = ${c.a.toFixed(3)} µm⁻¹, emission length 1/(2α) = ${(1 / (2 * c.a)).toFixed(1)} µm; ideal α·w₀ ≈ 0.68 → α ≈ ${(0.68 / W0).toFixed(3)} µm⁻¹`);
     api.ro("tp2", [["Overlap", (c.ov * 100).toFixed(1) + " %"], ["α", c.a.toFixed(3) + " µm⁻¹"]]);
     api.plot("tp3", { xmin: 1480, xmax: 1620, ymin: -15, ymax: 0, xlabel: "λ (nm)", ylabel: "coupling (dB)", series: [{ x: R.lams, y: R.eta, color: C.opt, w: 2.2, fill: C.opt, fillTo: -15 }], hlines: [{ y: R.pk - 1, color: C.muted, dash: [3, 3], label: "−1 dB" }], vlines: [{ x: st.lam, color: C.ink, dash: [2, 3] }] });
-    api.ro("tp3", [["Peak", R.pk.toFixed(2) + " dB"], ["Peak λ", R.lpk.toFixed(0) + " nm"], ["1 dB BW", R.bw1.toFixed(0) + " nm"]]);
+    api.ro("tp3", [["Peak", R.pk.toFixed(2) + " dB"], ["Peak λ", R.lpk.toFixed(0) + " nm"], ["1 dB BW", R.bwTxt]]);
     api.big("tp4", (-dB(c.eta)).toFixed(2) + "<small>dB loss</small>");
     api.plot("tp4", { xmin: 1480, xmax: 1620, ymin: -15, ymax: 0, series: [{ x: R.lams, y: R.eta, color: C.dc, w: 1.6 }], vlines: [{ x: st.lam, color: C.ink }] });
     api.ro("tp4", [["Transmitted", (c.eta * 100).toFixed(1) + " %"], ["From 1 mW", fSI(c.eta * 1e-3, "W")]]);
     api.plot("a1", { xmin: 0.8, xmax: 3.2, ymin: 0, ymax: 1, xlabel: "BOX thickness (µm)", ylabel: "directionality", series: [{ x: R.boxes, y: R.D, color: C.dc, w: 2.2 }], points: [{ x: st.box, y: c.D, color: C.ink }] });
     api.ro("a1", [["D at BOX", (c.D * 100).toFixed(0) + " %"], ["Lost to substrate", ((1 - c.D) * 100).toFixed(0) + " %"]]);
     const pkA = Math.max(...R.al);
-    api.plot("a2", { xmin: 0, xmax: 20, ymin: -12, ymax: 0, xlabel: "fibre position (µm)", ylabel: "coupling (dB)", series: [{ x: R.xs, y: R.al, color: C.rf, w: 2.2 }], hlines: [{ y: pkA - 1, color: C.muted, dash: [3, 3], label: "−1 dB" }], points: [{ x: st.xf, y: dB(c.eta), color: C.ink }] });
+    api.plot("a2", { xmin: 0, xmax: 20, ymin: Math.min(-12, pkA - 9), ymax: 0, xlabel: "fibre position (µm)", ylabel: "coupling (dB)", series: [{ x: R.xs, y: R.al, color: C.rf, w: 2.2 }], hlines: [{ y: pkA - 1, color: C.muted, dash: [3, 3], label: "−1 dB" }], points: [{ x: st.xf, y: dB(c.eta), color: C.ink }] });
     const win = R.xs.filter((x2, i) => R.al[i] > pkA - 1);
     api.ro("a2", [["1 dB window (full width)", win.length ? (win[win.length - 1] - win[0]).toFixed(1) + " µm" : "—"], ["Best position", R.xs[R.al.indexOf(pkA)].toFixed(1) + " µm"]]);
   },
