@@ -1,16 +1,23 @@
 // Silicon micro-ring modulator: a 5 µm-radius ring with a depletion PN junction, coupled to a bus waveguide.
-import { buildGrid, solvePoisson, depletedSpans, interp, visDensity, f, depletionWidth, builtIn } from "../lib/physics.js";
+import { buildGrid, solvePoisson, depletedSpans, interp, visDensity, f, depletionWidth, builtIn, MAT, eps0 } from "../lib/physics.js";
 import { map, linspace } from "../lib/plot.js";
 
 const PI = Math.PI, C0 = 3e8;
 const LAM0 = 1550.0;     // nm, cold resonance at 0 V, no heater, 25 °C
-const QI = 20000;        // intrinsic Q
-const DLDV = 60;         // pm per √V unit of depletion (see shift())
+const QI = 20000;        // intrinsic Q (free carriers alone would give about 27 000; scattering and bending do the rest)
 const HEAT = 250;        // pm per mW of heater power
 const DTHERM = 80;       // pm per K of chip temperature
 const RADIUS = 5, NG = 4.2;
 const FSR = ((LAM0 * 1e-9) ** 2 / (NG * 2 * PI * RADIUS * 1e-6)) * 1e9; // free spectral range, nm
-const shift = (V) => DLDV * (Math.sqrt(0.8 + Math.max(V, -0.7)) - Math.sqrt(0.8)) - (V < 0 ? 300 * -V * -V : 0); // pm; forward bias blue-shifts (injection)
+// ring junction, shared by both views (same plasma-dispersion model and mode density per nm as the MZM)
+const ND = 1e18, NA = 1e18, MODE = 2.4e-3;
+const VBI = builtIn(NA, ND), W1 = depletionWidth(1, NA, ND);     // W = W1·√(V_bi + V)
+const rootV = (V) => Math.sqrt(VBI + Math.max(V, -0.7));
+const DLDV = (LAM0 * 1000 * MODE * W1 * (8.8e-22 * ND * NA + 8.5e-18 * Math.pow(NA, 0.8) * ND) / (NA + ND)) / NG; // pm/√V: Δλ = λ·Δn_eff/n_g
+const shift = (V) => DLDV * (rootV(V) - Math.sqrt(VBI)) - (V < 0 ? 300 * -V * -V : 0); // pm; forward bias blue-shifts (injection)
+const Cring = (V) => ((MAT.Si.eps * eps0 * 220e-7) / (W1 * rootV(V) * 1e-7)) * 2 * PI * RADIUS * 1e-4; // F, 220 nm high junction around the ring
+const RDRV = 50, RRING = 100, CPAD = 40e-15; // driver Ω, junction series resistance Ω, pad F
+const bwRC = (V) => 1 / (2 * PI * (RDRV * (Cring(V) + CPAD) + RRING * Cring(V))) / 1e9; // GHz
 function ring(QL) {
   const Qc = 1 / Math.max(1 / QL - 1 / QI, 1e-7);
   return { QL, Qc, fwhm: (LAM0 / QL) * 1000, tmin: Math.pow((QI - Qc) / (QI + Qc), 2) }; // fwhm in pm
@@ -22,8 +29,8 @@ const LN = 650, LP = 650, LPP = 200, LNP = 200, XJ = LNP + LN;
 function radial(V) { // n on the outer side (left), p inner (right); V on the n contact = reverse bias
   const g = buildGrid([
     { mat: "Si", t: LNP, N: 1e20, dx: 6, phin: V, phip: 0 },
-    { mat: "Si", t: LN, N: 4e17, dx: 4, phin: V, phip: 0 },
-    { mat: "Si", t: LP, N: -6e17, dx: 4, phin: V, phip: 0 },
+    { mat: "Si", t: LN, N: ND, dx: 4, phin: V, phip: 0 },
+    { mat: "Si", t: LP, N: -NA, dx: 4, phin: V, phip: 0 },
     { mat: "Si", t: LPP, N: -1e20, dx: 6, phin: V, phip: 0 },
   ]);
   return { g, s: solvePoisson(g, { left: { type: "ohmic", V }, right: { type: "ohmic", V: 0 } }) };
@@ -40,16 +47,16 @@ const atomic = {
   look: [
     "The optical mode (blue glow) sits slightly toward the outer edge of the ring because the waveguide is bent.",
     "Reverse bias widens the depletion region: fewer carriers in the light's path, slightly higher index, so the resonance moves to longer wavelength (red shift).",
-    "The heater works the same way but bigger and slower: about 10× more shift per unit than the junction, at microsecond speeds.",
+    "The heater also raises the index, but through temperature: about 10× more shift per mW than the junction gives per volt, at microsecond speeds.",
   ],
   legendExtra: '<span><i style="background:var(--heat);opacity:.5"></i>heater hot spot</span>',
   world: { w: 200, h: 64 }, aspect: "25/8", lensAt: [86, 40],
   cuts: [{ id: "rad", label: "Across the ring (n⁺ outer → p⁺ inner)", a: [toW(0), 44], b: [toW(LNP + LN + LP + LPP), 44] }],
   solve(st) {
     const R = radial(st.V);
-    const Vbi = builtIn(6e17, 4e17), W = depletionWidth(Vbi + Math.max(st.V, -0.7), 6e17, 4e17);
+    const W = W1 * rootV(st.V);
     const dl = shift(st.V) + HEAT * st.Ph;
-    return { R, spans: depletedSpans(R.g, R.s, 0.5), W, dl, T: 25 + st.Ph * 4.8 };
+    return { R, spans: depletedSpans(R.g, R.s, 0.5), W, dl, T: 25 + (st.Ph * HEAT) / DTHERM };
   },
   scene(S, st) {
     const sp = S.spans.find((s) => s[0] < XJ && s[1] > XJ) || [XJ, XJ];
@@ -83,9 +90,9 @@ const atomic = {
     return { x: s.x, Ec: s.Ec, Ev: s.Ev, EFn: s.EFn, EFp: s.EFp, n: s.n, p: s.p, E: s.E, Nabs: map(g.N, Math.abs), regions: [{ x0: 0, x1: LNP, label: "n⁺" }, { x0: LNP, x1: XJ, label: "n" }, { x0: XJ, x1: XJ + LP, label: "p" }, { x0: XJ + LP, x1: XJ + LP + LPP, label: "p⁺" }], xlabel: "radial position (nm)" };
   },
   readouts(S, st) {
-    return [["Depletion width", S.W.toFixed(0) + " nm"], ["Junction shift", f(shift(st.V), 1) + " pm"], ["Heater shift", (HEAT * st.Ph).toFixed(0) + " pm"], ["Ring temperature rise", "+" + (S.T - 25).toFixed(1) + " K"], ["Resonance", (LAM0 + S.dl / 1000).toFixed(3) + " nm"]];
+    return [["Depletion width", S.W.toFixed(0) + " nm"], ["Junction capacitance", (Cring(st.V) * 1e15).toFixed(1) + " fF"], ["Junction shift", f(shift(st.V), 1) + " pm"], ["Heater shift", (HEAT * st.Ph).toFixed(0) + " pm"], ["Ring temperature rise", "+" + (S.T - 25).toFixed(1) + " K"], ["Resonance", (LAM0 + S.dl / 1000).toFixed(3) + " nm"]];
   },
-  foot: "1D Poisson across the ring (n⁺ | n 4×10¹⁷ | p 6×10¹⁷ | p⁺). Resonance shift from the depletion law Δλ ∝ √(V_bi+V) − √V_bi (≈ 30 pm/V near 1 V), heater 0.25 nm/mW. Mode offset toward the outer edge drawn qualitatively. Illustrative values.",
+  foot: "1D Poisson across the ring (n⁺ | n 10¹⁸ | p 10¹⁸ | p⁺). Resonance shift from the depletion law Δλ ∝ √(V_bi+V) − √V_bi (≈ 24 pm/V near 1 V), from the same plasma-dispersion model as the MZM, heater 0.25 nm/mW. Mode offset toward the outer edge drawn qualitatively. Illustrative values.",
 };
 
 // ---------- bench ----------
@@ -105,7 +112,7 @@ const bench = {
   ],
   presets: [
     { label: "25 Gb/s, on the slope", set: { det: 330, VR: 1.5, vpp: 2, rate: 25, QL: 9000, Ph: 1, dT: 0 } },
-    { label: "Laser on resonance (bad)", set: { det: 285, Ph: 1.0, vpp: 2 } },
+    { label: "Laser on resonance (bad)", set: { det: 290, Ph: 1.0, vpp: 2 } },
     { label: "High Q 15k at 50 Gb/s", set: { QL: 15000, rate: 50 } },
     { label: "Chip heated +5 K", set: { dT: 5 } },
   ],
@@ -137,7 +144,7 @@ const bench = {
     { id: "a1", chip: "Q", s: "ana", d: "an", dn: "trade-off", t: "Q: modulation depth vs optical bandwidth", x: "A sharper resonance (high Q) converts a tiny shift into a big power change but stores photons longer, limiting speed.", eq: "OMA ↑ with Q,&nbsp; f<sub>opt</sub> = c/(λQ<sub>L</sub>)" },
     { id: "a2", chip: "°C", s: "ana", d: "an", dn: "thermal", t: "Thermal tuning and drift", x: "Resonance vs heater power; dashed lines show ±5 K of chip temperature drift (80 pm/K). The ring must be kept locked to the laser.", eq: "Δλ = 0.25 nm/mW·P<sub>heater</sub> + 80 pm/K·ΔT" },
   ],
-  foot: "Model: all-pass ring, intrinsic Q 20 000, loaded Q set by coupling, depletion shift ≈ 30 pm/V, junction RC 25 GHz, photon lifetime as a first-order filter, heater 0.25 nm/mW, 80 pm/K, PD noise 1 % of P. Illustrative values.",
+  foot: "Model: all-pass ring, intrinsic Q 20 000, loaded Q set by coupling, depletion shift ≈ 24 pm/V at 1 V from the 10¹⁸/10¹⁸ cm⁻³ junction of the atomic view, RC from a 50 Ω driver, 40 fF pad, ≈ 10 fF junction and 100 Ω series resistance, photon lifetime as a first-order filter, heater 0.25 nm/mW, 80 pm/K, PD noise 1 % of P. Illustrative values.",
   sim(st) {
     seed = 7;
     const R = { ring: ring(st.QL) };
@@ -147,7 +154,8 @@ const bench = {
     R.d = linspace(-400, 900, 521);
     R.Ta = map(R.d, (x) => trans(x - R.res0, R.ring)); R.Tb = map(R.d, (x) => trans(x - R.res1, R.ring));
     const spb = 24, N = BITS.length * spb, dt = 1 / (st.rate * spb); // ns
-    const tauRC = 1 / (2 * PI * 25), tauPh = (st.QL * LAM0 * 1e-9) / (2 * PI * C0) * 1e9;
+    R.frc = bwRC(st.VR);
+    const tauRC = 1 / (2 * PI * R.frc), tauPh = (st.QL * LAM0 * 1e-9) / (2 * PI * C0) * 1e9;
     const aRC = 1 - Math.exp(-dt / tauRC), aPh = 1 - Math.exp(-dt / tauPh);
     const t = new Float64Array(N), v = new Float64Array(N), dl = new Float64Array(N), P = new Float64Array(N), Pn = new Float64Array(N);
     let y = st.VR, p = 0.5;
@@ -173,16 +181,16 @@ const bench = {
   render(R, api) {
     const { st, C } = api, rg = R.ring;
     const W = 16 * R.spb, tw = R.t.subarray(0, W), xmax = tw[W - 1], cur = (api.frame * 4) % W;
-    const onRes = Math.abs(st.det - (R.res0 + R.res1) / 2) < rg.fwhm * 0.25;
+    const off = Math.abs(st.det - (R.res0 + R.res1) / 2) / rg.fwhm, onRes = off < 0.15, lost = off > 1; // the slope is steepest at 0.29 linewidths
     api.status([["Loaded Q", st.QL.toFixed(0), ""], ["Linewidth", rg.fwhm.toFixed(0) + " pm", ""], ["Resonance shift (swing)", Math.abs(R.res0 - R.res1).toFixed(1) + " pm", ""],
-      ["Optical bandwidth", R.fopt.toFixed(0) + " GHz", R.fopt < 0.7 * st.rate ? "warn" : "good"], ["Dynamic ER", R.eye.ER.toFixed(1) + " dB", R.eye.ER < 3 ? "warn" : "good"], ["Laser position", onRes ? "at the notch bottom" : "on the slope", onRes ? "warn" : "good"]]);
+      ["Optical bandwidth", R.fopt.toFixed(0) + " GHz", R.fopt < 0.7 * st.rate ? "warn" : "good"], ["Dynamic ER", R.eye.ER.toFixed(1) + " dB", R.eye.ER < 3 ? "warn" : "good"], ["Laser position", onRes ? "at the notch bottom" : lost ? "off resonance" : "on the slope", onRes || lost ? "warn" : "good"]]);
     api.q(".ringtxt").textContent = `Q_L = ${st.QL.toFixed(0)}, FWHM ${rg.fwhm.toFixed(0)} pm`;
     // TP1: laser vs comb of resonances over one FSR (nm scale)
     const fs = linspace(-FSR * 0.75, FSR * 0.75, 600);
     api.plot("tp1", { xmin: fs[0], xmax: fs[599], ymin: 0, ymax: 1.1, xlabel: "λ − 1550 nm (nm)", ylabel: "T", series: [{ x: fs, y: map(fs, (x) => { let tt = 1; for (const k of [-1, 0, 1]) tt *= trans((x - k * FSR) * 1000 - R.res1, rg); return tt; }), color: C.ink, w: 1.6 }], vlines: [{ x: st.det / 1000, color: C.opt, w: 2, dash: [], label: "laser" }] });
     api.ro("tp1", [["Laser", (LAM0 + st.det / 1000).toFixed(3) + " nm"], ["FSR", FSR.toFixed(1) + " nm"], ["Power", st.P.toFixed(1) + " mW"]]);
     api.plot("tp2", { xmin: 0, xmax, xlabel: "time (ns)", ylabel: "V_R (V) · Δλ/10 (pm)", legend: true, series: [{ x: tw, y: R.v.subarray(0, W), color: C.rf, w: 1.8, label: "V_R" }, { x: tw, y: map(R.dl.subarray(0, W), (d) => d / 10 - (HEAT * st.Ph + DTHERM * st.dT) / 10), color: C.ph, w: 1.4, label: "Δλ_V/10" }], cursor: tw[cur] });
-    api.ro("tp2", [["Swing", st.vpp.toFixed(1) + " Vpp"], ["Shift '0' → '1'", Math.abs(R.res0 - R.res1).toFixed(1) + " pm"], ["Forward excursion", st.VR - st.vpp / 2 < 0 ? "yes" : "no", st.VR - st.vpp / 2 < 0 ? "warn" : "good"]]);
+    api.ro("tp2", [["Swing", st.vpp.toFixed(1) + " Vpp"], ["RC bandwidth", R.frc.toFixed(0) + " GHz"], ["Shift '0' → '1'", Math.abs(R.res0 - R.res1).toFixed(1) + " pm"], ["Forward excursion", st.VR - st.vpp / 2 < 0 ? "yes" : "no", st.VR - st.vpp / 2 < 0 ? "warn" : "good"]]);
     api.plot("tp3", { xmin: -400, xmax: 900, ymin: 0, ymax: 1.05, xlabel: "λ − 1550 nm (pm)", ylabel: "through-port T", series: [{ x: R.d, y: R.Ta, color: C.bad, w: 1.8 }, { x: R.d, y: R.Tb, color: C.ok, w: 1.8 }], vlines: [{ x: st.det, color: C.opt, w: 2, dash: [], label: "laser" }], labels: [{ x: R.res0, y: rg.tmin, text: "'0'", color: C.bad, dy: -10 }, { x: R.res1, y: rg.tmin, text: "'1'", color: C.ok, dy: -10 }] });
     api.eqv("tp3", `T('1') = ${trans(st.det - R.res1, rg).toFixed(2)}, T('0') = ${trans(st.det - R.res0, rg).toFixed(2)}, T_min = ${rg.tmin.toFixed(3)} (Q_c = ${rg.Qc.toFixed(0)})`);
     api.ro("tp3", [["Res. '1'", (R.res1).toFixed(0) + " pm"], ["Res. '0'", (R.res0).toFixed(0) + " pm"], ["Notch depth", (10 * Math.log10(1 / Math.max(rg.tmin, 1e-4))).toFixed(1) + " dB"]]);
@@ -195,7 +203,7 @@ const bench = {
     api.ro("a1", [["Optical BW", R.fopt.toFixed(0) + " GHz"], ["Static OMA", (Math.abs(trans(st.det - R.res0, rg) - trans(st.det - R.res1, rg)) * st.P * 1000).toFixed(0) + " µW"]]);
     const resH = map(R.ph, (p) => (HEAT * p) / 1000);
     api.plot("a2", { xmin: 0, xmax: 6, xlabel: "heater power (mW)", ylabel: "resonance − 1550 (nm)", series: [{ x: R.ph, y: map(resH, (r) => r + 0.4), color: C.muted, w: 1, dash: [3, 3] }, { x: R.ph, y: map(resH, (r) => r - 0.4), color: C.muted, w: 1, dash: [3, 3] }, { x: R.ph, y: map(resH, (r) => r + (DTHERM * st.dT + shift(st.VR)) / 1000), color: C.heat, w: 2.2 }], hlines: [{ y: st.det / 1000, color: C.opt, dash: [], w: 1.6, label: "laser" }], points: [{ x: st.Ph, y: (HEAT * st.Ph + DTHERM * st.dT + shift(st.VR)) / 1000, color: C.ink }] });
-    api.ro("a2", [["Heater shift", (HEAT * st.Ph).toFixed(0) + " pm"], ["Drift shift", f(DTHERM * st.dT, 0) + " pm"], ["Heater to re-lock", Math.max(0, (st.det - DTHERM * st.dT - shift(st.VR)) / HEAT).toFixed(2) + " mW"]]);
+    api.ro("a2", [["Heater shift", (HEAT * st.Ph).toFixed(0) + " pm"], ["Drift shift", f(DTHERM * st.dT, 0) + " pm"], ["Heater to centre the notch on the laser", Math.max(0, (st.det - DTHERM * st.dT - shift(st.VR)) / HEAT).toFixed(2) + " mW"]]);
   },
 };
 
