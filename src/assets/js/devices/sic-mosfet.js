@@ -3,11 +3,13 @@ import { buildGrid, solvePoisson, depletedSpans, ekvId, visDensity, fSI, f, MAT,
 import { map, linspace, logspace } from "../lib/plot.js";
 
 // ---------- atomic ----------
-const L_SRC = 200, L_PW = 800, L_DR = 10000, L_SUB = 500, N_PW = 2e17, N_DR = 8e15;
+const L_SRC = 200, L_PW = 800, L_DR = 10000, L_SUB = 500, N_PW = 2e17, N_DR = 8e15, N_CH = 5e16;
 const DEP = [0, L_SRC, L_SRC + L_PW, L_SRC + L_PW + L_DR, L_SRC + L_PW + L_DR + L_SUB];
 const YW = [14, 20, 34, 100, 114];
 const d2y = (d) => { for (let k = 0; k < 4; k++) if (d <= DEP[k + 1]) return YW[k] + ((YW[k + 1] - YW[k]) * (d - DEP[k])) / (DEP[k + 1] - DEP[k]); return YW[4]; };
-const EC_SIC = 2.5e6, EC_SI = 3e5; // critical fields, V/cm
+const EC_SIC = 2.5e6; // V/cm at ≈ 1e16 cm⁻³
+const ecSi = (BV) => Math.pow(4 / (1.8e-35 * BV), 1 / 6); // V/cm, silicon layer designed for BV (Fulop ionisation integral = 1)
+const EC_SI = ecSi(1200);
 function verticalCut(VDS) {
   const g = buildGrid([
     { mat: "SiC", t: L_SRC, N: 1e19, dx: 8, phin: 0, phip: 0 },
@@ -18,16 +20,23 @@ function verticalCut(VDS) {
   return { g, s: solvePoisson(g, { left: { type: "ohmic", V: 0 }, right: { type: "ohmic", V: VDS } }) };
 }
 const TOX = 50;
-function mosCut(VGS, Dit) { // trapped interface charge: ≈ Dit × 0.6 eV of filled states once the surface inverts
-  const fill = Math.max(0, Math.min(1, (VGS - 2) / 8));
-  const g = buildGrid([{ mat: "SiO2", t: TOX - 1, dx: 2 }, { mat: "SiO2", t: 1, dx: 0.25, Qf: (-Dit * 0.6 * fill) / 1e-7 }, { mat: "SiC", t: 400, N: -5e16, dx: 1.5 }]);
-  const s = solvePoisson(g, { left: { type: "gate", V: VGS, wf: 4.05 }, right: { type: "ohmic", V: 0 } });
-  let ns = 0; for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOX) ns += s.n[i] * (g.x[i] - g.x[i - 1]) * 1e-7;
-  return { g, s, ns };
+const E_TRAP = 0.6; // eV below E_c over which acceptor-like interface states are spread
+function mosCut(VGS, Dit) { // trapped charge follows the surface: states below E_F are filled, solved self-consistently
+  let s = null, g = null, nit = 0, lo = 0, hi = Dit * E_TRAP;
+  for (let k = 0; k < 18; k++) {
+    nit = k === 0 ? 0 : (lo + hi) / 2;
+    g = buildGrid([{ mat: "SiO2", t: TOX - 2, dx: 2 }, { mat: "SiO2", t: 1, dx: 0.25 }, { mat: "SiO2", t: 1, dx: 0.25, Qf: -nit / 1e-7 }, { mat: "SiC", t: 20, N: -N_CH, dx: 0.2 }, { mat: "SiC", t: 380, N: -N_CH, dx: 2 }]);
+    s = solvePoisson(g, { left: { type: "gate", V: VGS, wf: 4.05 }, right: { type: "ohmic", V: 0 } }, { guess: s && s.psi });
+    const filled = Dit * Math.max(0, Math.min(E_TRAP, E_TRAP - s.Ec[g.x.findIndex((x) => x > TOX - 1e-6)])); // E_F = 0
+    if (k === 0 && filled < 1e6) break;
+    if (filled > nit) lo = nit; else hi = nit;
+  }
+  let ns = 0; for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOX) ns += 0.5 * (s.n[i] + s.n[i - 1]) * (g.x[i] - g.x[i - 1]) * 1e-7;
+  return { g, s, ns, nit };
 }
 
 const atomic = {
-  intro: "Half-cell of a planar SiC MOSFET. Silicon carbide's band gap (3.3 eV) and critical field (≈ 2.5 MV/cm, 8× silicon) let a 10 µm drift layer block 1200 V; silicon would need ~100 µm. The weak point is the gate: the SiC/SiO₂ interface traps many electrons, so channel mobility is low. Not to scale.",
+  intro: "Half-cell of a planar SiC MOSFET. Silicon carbide's band gap (3.3 eV) and critical field (≈ 2.5 MV/cm, 10× silicon's at this voltage) let a 10 µm drift layer block 1200 V; silicon would need ~100 µm. The weak point is the gate: the SiC/SiO₂ interface traps many electrons, so channel mobility is low. Not to scale.",
   controls: [
     { label: "Gate", color: "ph", items: [{ id: "VGS", label: "V_GS", min: -5, max: 20, step: 0.5, value: 0, fmt: (v) => f(v, 1) + " V" }] },
     { label: "Drain", color: "rf", items: [{ id: "VDS", label: "V_DS", min: 0, max: 1500, step: 10, value: 800, fmt: (v) => v + " V" }] },
@@ -35,7 +44,7 @@ const atomic = {
   ],
   presets: [{ label: "Blocking 800 V", set: { VGS: 0, VDS: 800 } }, { label: "Blocking 1400 V", set: { VGS: 0, VDS: 1400 } }, { label: "On: 18 V gate", set: { VGS: 18, VDS: 2 } }, { label: "Poor interface", set: { VGS: 18, VDS: 2, Dit: 5e12 } }],
   look: [
-    "Block 800–1400 V: the depletion region fills most of the 10 µm drift layer. Look at the Field view: the peak stays below SiC's critical field, about 8× what silicon could take.",
+    "Block 800–1400 V: the depletion region fills the whole 10 µm drift layer and stops at the substrate (punch-through). Look at the Field view: the peak stays below SiC's critical field, about 10× what silicon could take.",
     "On the gate cut at 18 V: compare the trapped charge with Dit = 10¹¹ and 5×10¹²: interface traps soak up electrons that should be in the channel.",
     "Lens on the drift region: the 4H-SiC crystal. Each Si atom is bonded to four C atoms, and those short, strong bonds give the wide gap.",
   ],
@@ -43,20 +52,22 @@ const atomic = {
   cuts: [{ id: "vert", label: "Vertical: source → drain", a: [30, 14], b: [30, 114] }, { id: "mos", label: "Gate → channel", a: [64, 8], b: [64, 30] }],
   solve(st) {
     const V = verticalCut(st.VDS), M = mosCut(st.VGS, st.Dit);
-    let Emax = 0; for (const e of V.s.E) Emax = Math.max(Emax, Math.abs(e));
+    let Emax = 0; // at the blocking junction, not the built-in field of the n⁺/p-well junction above it
+    for (let i = 0; i < V.g.x.length; i++) if (V.g.x[i] > L_SRC + L_PW / 2) Emax = Math.max(Emax, Math.abs(V.s.E[i]));
     return { V, M, Emax, spans: depletedSpans(V.g, V.s, 0.5), id: idDC(st.VGS, Math.min(st.VDS, 20), { Tj: 25, Dit: st.Dit }) };
   },
   scene(S, st) {
     const sp = S.spans.find((s) => s[0] < DEP[2] + 50 && s[1] > DEP[2]) || [DEP[2], DEP[2]];
     const yt = d2y(sp[0]), yb = d2y(sp[1]);
     const ch = visDensity(S.M.ns / 5e-6, 13, 19.5), flow = S.id > 1e-3 ? Math.min(40, 6 * Math.log10(S.id * 1e3)) : 0;
+    const pinched = st.VDS > 17; // the JFET region (≈ 3 µm between the wells) is fully depleted above ≈ 17 V
     const zones = [];
     for (const [x0, x1, s] of [[0, 70, "L"], [90, 160, "R"]]) {
       zones.push({ id: "pw" + s, type: "h", x: x0, y: 20, w: x1 - x0, h: Math.max(0.5, yt - 20), dens: 0.7 });
       zones.push({ id: "dr" + s, type: "e", x: x0, y: Math.max(yb, 34), w: x1 - x0, h: Math.max(0.5, 100 - Math.max(yb, 34)), dens: 0.35, vy: flow * 0.6 });
     }
     zones.push({ id: "src", type: "e", x: 20, y: 14, w: 40, h: 6, dens: 0.9 }, { id: "src2", type: "e", x: 100, y: 14, w: 40, h: 6, dens: 0.9 });
-    zones.push({ id: "jfet", type: "e", x: 70, y: 14, w: 20, h: Math.max(0.5, Math.min(yb, 100) - 14 > 0 ? 20 : 0.5), dens: 0.35, vy: flow * 0.6 });
+    zones.push({ id: "jfet", type: "e", x: 70, y: 14, w: 20, h: 20, dens: pinched ? 0 : 0.35, vy: flow * 0.6 });
     zones.push({ id: "sub", type: "e", x: 0, y: 100, w: 160, h: 14, dens: 0.9 });
     zones.push({ id: "chL", type: "e", x: 60, y: 14, w: 10, h: 1.6, dens: ch, vx: flow, jit: 0.4, px: 25 }, { id: "chR", type: "e", x: 90, y: 14, w: 10, h: 1.6, dens: ch, vx: -flow, jit: 0.4, px: 25 });
     return {
@@ -67,7 +78,7 @@ const atomic = {
         { x: 55, y: 11, w: 50, h: 3, mat: "ox" }, { x: 55, y: 4, w: 50, h: 7, mat: "poly" },
         { x: 0, y: 4, w: 40, h: 10, mat: "metal" }, { x: 120, y: 4, w: 40, h: 10, mat: "metal" },
       ],
-      depl: yb - yt > 0.4 ? [{ x: 0, y: yt, w: 160, h: yb - yt }] : [],
+      depl: yb - yt > 0.4 ? [{ x: 0, y: yt, w: 70, h: yb - yt }, { x: 90, y: yt, w: 70, h: yb - yt }, { x: 70, y: pinched ? 14 : 34, w: 20, h: Math.max(0, yb - (pinched ? 14 : 34)) }] : [],
       ions: yb - yt > 0.4 ? [{ x: 0, y: Math.max(yt, 20), w: 70, h: Math.max(0, 34 - Math.max(yt, 20)), sign: -1 }, { x: 90, y: Math.max(yt, 20), w: 70, h: Math.max(0, 34 - Math.max(yt, 20)), sign: -1 }, { x: 0, y: 34, w: 160, h: Math.max(0, yb - 34), sign: 1, dens: 0.18 }] : [],
       zones,
       arrows: S.Emax > EC_SIC * 0.9 ? [{ x1: 30, y1: 42, x2: 30, y2: 35, color: "bad", label: "near critical field" }] : flow > 0 ? [{ x1: 80, y1: 40, x2: 80, y2: 90, color: "e", label: "e⁻" }] : [],
@@ -86,18 +97,20 @@ const atomic = {
     return { x: map(s.x, (v) => v / 1000), Ec: s.Ec, Ev: s.Ev, EFn: s.EFn, EFp: s.EFp, n: s.n, p: s.p, E: s.E, Nabs: map(g.N, Math.abs), regions: [{ x0: 0, x1: 0.2, label: "" }, { x0: 0.2, x1: 1.0, label: "p" }, { x0: 1.0, x1: 11.0, label: "n⁻ drift" }, { x0: 11.0, x1: 11.5, label: "n⁺" }], xlabel: "depth (µm)" };
   },
   readouts(S, st) {
-    return [["Peak field", (S.Emax / 1e6).toFixed(2) + " MV/cm", S.Emax > EC_SIC ? "warn" : "good"], ["vs SiC critical field", ((S.Emax / EC_SIC) * 100).toFixed(0) + " %"], ["Silicon would need", ((st.VDS * 2) / EC_SI * 1e4).toFixed(0) + " µm of drift"],
-      ["Channel electrons", S.M.ns.toExponential(1) + " cm⁻²"], ["Electrons lost to traps", (st.Dit * 0.6 * Math.max(0, Math.min(1, (st.VGS - 2) / 8))).toExponential(1) + " cm⁻²"]];
+    return [["Peak field", (S.Emax / 1e6).toFixed(2) + " MV/cm", S.Emax > EC_SIC ? "warn" : "good"], ["vs SiC critical field", ((S.Emax / EC_SIC) * 100).toFixed(0) + " %"], ["Silicon would need", (st.VDS > 0 ? ((st.VDS * 2) / ecSi(st.VDS)) * 1e4 : 0).toFixed(st.VDS < 100 ? 1 : 0) + " µm of drift"],
+      ["Channel electrons", S.M.ns.toExponential(1) + " cm⁻²"], ["Electrons lost to traps", S.M.nit.toExponential(1) + " cm⁻²"]];
   },
-  foot: "Vertical 1D Poisson in 4H-SiC (E_g 3.26 eV): n⁺ | p-well 2×10¹⁷ | 10 µm drift 8×10¹⁵ | n⁺. Gate cut: 50 nm oxide on a 5×10¹⁶ p-well surface, interface traps as a negative sheet growing with gate voltage. Incomplete ionisation of dopants in SiC is ignored. Illustrative values.",
+  foot: "Vertical 1D Poisson in 4H-SiC (E_g 3.26 eV): n⁺ | p-well 2×10¹⁷ | 10 µm drift 8×10¹⁵ | n⁺. Gate cut: 50 nm oxide on a 5×10¹⁶ p-well surface, interface traps spread evenly over the 0.6 eV below E_c and filled up to the Fermi level (a negative sheet at the interface). Incomplete ionisation of dopants in SiC is ignored. Illustrative values.",
 };
 
 // ---------- compact model (die area 0.1 cm²) ----------
 const AREA = 0.1, PITCH = 5e-4, LCH = 0.5e-4, COX = (3.9 * eps0) / (TOX * 1e-7);
+// extrapolated threshold of the gate cut (5e16 cm⁻³ well, n⁺ gate) without traps; filled traps add q·D_it·0.6 eV/C_ox
+const VT0 = 3.35;
 function devParams(o) {
   const T = o.Tj + 273.15, r = T / 298;
   const muCh = (35 / (1 + o.Dit / 1.5e12)) * Math.pow(r, 0.9); // Coulomb scattering by trapped charge eases when hot
-  const Vt = 4.0 + (o.Dit / 1e12) * 0.8 - 0.006 * (o.Tj - 25);
+  const Vt = VT0 + ((q * o.Dit * E_TRAP) / COX) - 0.006 * (o.Tj - 25);
   const beta = (muCh * COX * ((AREA * 2) / PITCH)) / LCH;
   const Rdrift = (L_DR * 1e-7 / (q * N_DR * 900 * Math.pow(r, -2.4))) / AREA; // Ω
   return { Vt, n: 2.2, beta, Ut: 0.0259 * r, theta: 0.02, lambda: 0.001, muCh, Rd: Rdrift + 0.0015 * r, Rs: 0.001, Rjfet: 0.002 * Math.pow(r, 2) };
@@ -140,11 +153,11 @@ const bench = {
   tps: [{ n: 1, x: 300, y: 148, label: "gate" }, { n: 2, x: 520, y: 48, label: "drain" }, { n: 3, x: 450, y: 220, label: "drift layer" }, { n: 4, x: 560, y: 228, label: "temperature" }],
   sections: [{ k: "tp", t: "Test points", n: "" }, { k: "ana", t: "Why silicon carbide", n: "" }],
   cards: [
-    { id: "tp1", tp: 1, s: "tp", d: "ph", dn: "transfer", t: "Transfer curves at 25, 100 and 175 °C", x: "I_D vs V_GS at V_DS = 10 V. V_t falls as temperature rises; the curves cross at the temperature-compensation point.", eq: "V<sub>t</sub> ≈ 4 V + 0.8 V·(D<sub>it</sub>/10¹²) − 6 mV/K·ΔT,&nbsp; µ<sub>ch</sub> ∝ T<sup>+0.9</sup>/(1 + D<sub>it</sub>/D<sub>0</sub>)" },
+    { id: "tp1", tp: 1, s: "tp", d: "ph", dn: "transfer", t: "Transfer curves at 25, 100 and 175 °C", x: "I_D vs V_GS at V_DS = 10 V. V_t falls as temperature rises; the curves cross at the temperature-compensation point.", eq: "V<sub>t</sub> ≈ 3.35 V + 1.39 V·(D<sub>it</sub>/10¹²) − 6 mV/K·ΔT,&nbsp; µ<sub>ch</sub> ∝ T<sup>+0.9</sup>/(1 + D<sub>it</sub>/D<sub>0</sub>)" },
     { id: "tp2", tp: 2, s: "tp", d: "rf", dn: "output", t: "Output curves", x: "I_D vs V_DS at V_GS = 10, 14, 18 and 20 V. Marker: operating point.", eq: "R<sub>on</sub> = R<sub>ch</sub> + R<sub>JFET</sub> + R<sub>drift</sub> + R<sub>sub</sub>", h: "tall" },
-    { id: "tp3", tp: 3, s: "tp", d: "dc", dn: "blocking", t: "Drift layer field: SiC vs Si", x: "Field profile when blocking. SiC: 10 µm at 8×10¹⁵ cm⁻³. Silicon for the same voltage would need ~100 µm of 1.5×10¹⁴ cm⁻³ (dashed, depth ÷ 10).", eq: "W<sub>drift</sub> ≈ 2BV/E<sub>c</sub>,&nbsp; E<sub>c,SiC</sub> ≈ 2.5 MV/cm ≈ 8×E<sub>c,Si</sub>" },
+    { id: "tp3", tp: 3, s: "tp", d: "dc", dn: "blocking", t: "Drift layer field: SiC vs Si", x: "Field profile when blocking. SiC: 10 µm at 8×10¹⁵ cm⁻³. Silicon for the same voltage would need ~100 µm of 1.5×10¹⁴ cm⁻³ (dashed, depth ÷ 10).", eq: "W<sub>drift</sub> ≈ 2BV/E<sub>c</sub>,&nbsp; E<sub>c,SiC</sub> ≈ 2.5 MV/cm ≈ 10×E<sub>c,Si</sub> at 1200 V" },
     { id: "tp4", tp: 4, s: "tp", d: "th", dn: "thermal", t: "On-resistance breakdown vs temperature", x: "Contributions to R_on from 25 to 200 °C. The channel gets better when hot while the drift gets worse, which flattens the total.", eq: "R<sub>drift</sub> ∝ T<sup>2.4</sup>,&nbsp; R<sub>ch</sub> ∝ 1/(µ<sub>ch</sub>(V<sub>GS</sub> − V<sub>t</sub>))" },
-    { id: "a1", chip: "R–BV", s: "ana", d: "an", dn: "limits", t: "Specific on-resistance vs breakdown", x: "The unipolar limits of Si and 4H-SiC. SiC's limit is about 400× lower, which is why 1200 V MOSFETs exist in SiC but not in Si (where IGBTs are needed).", eq: "R<sub>on,sp</sub> = 4BV²/(εµE<sub>c</sub>³)" },
+    { id: "a1", chip: "R–BV", s: "ana", d: "an", dn: "limits", t: "Specific on-resistance vs breakdown", x: "The unipolar limits of Si and 4H-SiC. SiC's limit is several hundred times lower, which is why 1200 V MOSFETs exist in SiC but not in Si (where IGBTs are needed).", eq: "R<sub>on,sp</sub> = 4BV²/(εµE<sub>c</sub>³); E<sub>c</sub> rises with doping, so the fits are<br>Si: 5.93×10⁻⁹·BV<sup>2.5</sup>,&nbsp; 4H-SiC: 2.95×10⁻¹¹·BV<sup>2.28</sup> Ω·cm²" },
   ],
   foot: "Model: die area 0.1 cm², cell pitch 5 µm, channel 0.5 µm, 50 nm gate oxide, channel mobility 35 cm²/V·s degraded by D_it, drift 10 µm at 8×10¹⁵ cm⁻³ with µ = 900 cm²/V·s ∝ T^−2.4, JFET and substrate terms. Illustrative values.",
   sim(st) {
@@ -180,9 +193,9 @@ const bench = {
     api.ro("tp3", [["SiC E_max", (R.sic.Emax / 1e6).toFixed(2) + " MV/cm", R.sic.Emax > EC_SIC ? "warn" : "good"], ["Si E_max", (R.si.Emax / 1e6).toFixed(2) + " MV/cm", R.si.Emax > EC_SI ? "warn" : ""], ["SiC punch-through", R.sic.pt ? "yes" : "no"]]);
     api.plot("tp4", { xmin: 25, xmax: 200, ymin: 0, xlabel: "T_j (°C)", ylabel: "R (mΩ)", legend: true, series: [{ x: R.Ts, y: R.parts, color: C.ink, w: 2.2, label: "total" }, { x: R.Ts, y: R.drift, color: C.dc, w: 1.6, label: "drift" }, { x: R.Ts, y: R.jf, color: C.ph, w: 1.4, dash: [3, 3], label: "JFET + source" }, { x: R.Ts, y: map(R.Ts, (T, i) => Math.max(0, R.parts[i] - R.drift[i] - R.jf[i])), color: C.opt, w: 1.6, label: "channel" }], vlines: [{ x: st.Tj, color: C.ink, dash: [2, 3] }] });
     api.ro("tp4", [["R_ch", (rch * 1000).toFixed(1) + " mΩ"], ["R_drift", (p.Rd * 1000).toFixed(1) + " mΩ"], ["R_JFET", (p.Rjfet * 1000).toFixed(1) + " mΩ"]]);
-    const lim = (Ec, mu, eps) => map(R.bv, (b) => (4 * b * b) / (eps * eps0 * mu * Math.pow(Ec, 3)) * 1000);
-    api.plot("a1", { xlog: true, ylog: true, xmin: 100, xmax: 1e4, ymin: 1e-3, ymax: 1e4, xlabel: "BV (V)", ylabel: "R_on,sp (mΩ·cm²)", legend: true, series: [{ x: R.bv, y: lim(EC_SI, 1350, 11.7), color: C.ink, w: 2, label: "Si limit" }, { x: R.bv, y: lim(EC_SIC, 900, 9.7), color: C.ok, w: 2, label: "4H-SiC limit" }], points: [{ x: 1200, y: R.ron * AREA * 1000, color: C.dc, label: "this device" }] });
-    api.ro("a1", [["This device", (R.ron * AREA * 1000).toFixed(2) + " mΩ·cm²"], ["Si limit at 1200 V", ((4 * 1200 * 1200) / (11.7 * eps0 * 1350 * Math.pow(EC_SI, 3)) * 1000).toFixed(0) + " mΩ·cm²"]]);
+    const lim = (k, m) => map(R.bv, (b) => k * Math.pow(b, m) * 1000);
+    api.plot("a1", { xlog: true, ylog: true, xmin: 100, xmax: 1e4, ymin: 1e-3, ymax: 1e4, xlabel: "BV (V)", ylabel: "R_on,sp (mΩ·cm²)", legend: true, series: [{ x: R.bv, y: lim(5.93e-9, 2.5), color: C.ink, w: 2, label: "Si limit" }, { x: R.bv, y: lim(2.95e-11, 2.28), color: C.ok, w: 2, label: "4H-SiC limit" }], points: [{ x: 1200, y: R.ron * AREA * 1000, color: C.dc, label: "this device (rated V)" }] });
+    api.ro("a1", [["This device", (R.ron * AREA * 1000).toFixed(2) + " mΩ·cm²"], ["Si limit at 1200 V", (5.93e-9 * Math.pow(1200, 2.5) * 1000).toFixed(0) + " mΩ·cm²"], ["4H-SiC limit at 1200 V", (2.95e-11 * Math.pow(1200, 2.28) * 1000).toFixed(2) + " mΩ·cm²"]]);
   },
 };
 
