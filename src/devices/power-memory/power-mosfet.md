@@ -25,5 +25,12 @@ When the device is off, the p-body/n⁻ drift junction is reverse biased. The de
 
 ## Things to look for
 
-- **Atomic physics:** push V_DS to 90 V and watch the depletion region reach deep into the drift layer; the field plot shows the peak at the junction approaching the avalanche limit.
+- **Atomic physics:** push V_DS to 90 V and watch the depletion region reach deep into the drift layer; the field plot shows the peak at the junction reaching the avalanche limit (≈ 3.7×10⁵ V/cm at this doping).
 - **Bench:** increase R_g and watch the Miller plateau stretch, which slows the drain-voltage edge and raises switching loss. Then push f_sw toward 1 MHz and see switching loss overtake conduction loss.
+
+## Sources
+
+- J. Park, [Standard power MOSFETs](https://www.iue.tuwien.ac.at/phd/park/node41.html), TU Wien thesis: the silicon limit R_on,sp = 5.93×10⁻⁹·BV^2.5 Ω·cm². The [superjunction section](https://iue.tuwien.ac.at/phd/park/node43.html) gives the linear dependence on BV.
+- T. Kimoto, [High-voltage SiC power devices for improved energy efficiency](https://pmc.ncbi.nlm.nih.gov/articles/PMC9071924) (2022): the 4H-SiC limit 2.95×10⁻¹¹·BV^2.28 Ω·cm² and the comparison with silicon.
+- DigiKey, [Switching time intervals in power MOSFETs](https://forum.digikey.com/t/power-loss-calculations-part-2-an-approach-to-estimate-switching-time-intervals-in-power-mosfets/65629): the plateau and the Miller interval R_g·C_gd·V/(V_drv − V_pl).
+- Infineon, [IAUCN08S5N068T datasheet](https://www.infineon.com/assets/row/public/documents/10/49/infineon-iaucn08s5n068t-datasheet-cn.pdf): a real 80 V MOSFET with 5.8 mΩ, 3.0 V threshold and 25 nC gate charge. The bench device needs about twice that charge.

@@ -8,7 +8,7 @@ const N_BODY = 2e17, N_DRIFT = 5e15;
 const DEPTHS = [0, L_SRC, L_SRC + L_BODY, L_SRC + L_BODY + L_DRIFT, L_SRC + L_BODY + L_DRIFT + L_SUB];
 const YW = [8, 16, 36, 100, 114];  // world y of each layer boundary
 const d2y = (d) => { for (let k = 0; k < 4; k++) if (d <= DEPTHS[k + 1]) return YW[k] + (YW[k + 1] - YW[k]) * (d - DEPTHS[k]) / (DEPTHS[k + 1] - DEPTHS[k]); return YW[4]; };
-const ECRIT = 3.2e5; // V/cm, avalanche onset (approx. for 5e15 cm⁻³)
+const ECRIT = 3.7e5; // V/cm, avalanche onset at 5e15 cm⁻³ (Fulop ionisation integral = 1 for this layer, BV ≈ 88 V)
 
 function verticalCut(VDS) {
   const g = buildGrid([
@@ -21,10 +21,10 @@ function verticalCut(VDS) {
 }
 const TOXG = 50;
 function mosCut(VGS) {
-  const g = buildGrid([{ mat: "SiO2", t: TOXG, dx: 2 }, { mat: "Si", t: 600, N: -N_BODY, dx: 1.5 }]);
+  const g = buildGrid([{ mat: "SiO2", t: TOXG, dx: 2 }, { mat: "Si", t: 20, N: -N_BODY, dx: 0.2 }, { mat: "Si", t: 580, N: -N_BODY, dx: 2 }]);
   const s = solvePoisson(g, { left: { type: "gate", V: VGS, wf: 4.05 }, right: { type: "ohmic", V: 0 } });
   let ns = 0;
-  for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOXG) ns += s.n[i] * (g.x[i] - g.x[i - 1]) * 1e-7;
+  for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOXG) ns += 0.5 * (s.n[i] + s.n[i - 1]) * (g.x[i] - g.x[i - 1]) * 1e-7;
   return { g, s, ns };
 }
 
@@ -32,7 +32,7 @@ const atomic = {
   intro: "Half-pitch cross-section of a trench MOSFET. Current flows vertically: from the source at the top, down a channel along the trench sidewall, through the lightly doped drift region, to the drain on the back. The drift region is what blocks the voltage when the device is off. Not to scale.",
   controls: [
     { label: "Gate", color: "ph", items: [{ id: "VGS", label: "Gate–source voltage V_GS", min: 0, max: 10, step: 0.1, value: 0, fmt: (v) => v.toFixed(1) + " V" }] },
-    { label: "Drain", color: "rf", items: [{ id: "VDS", label: "Drain–source voltage V_DS", min: 0, max: 100, step: 1, value: 40, fmt: (v) => v.toFixed(0) + " V" }, { type: "note", text: "Avalanche starts when the peak field reaches ≈ 3×10⁵ V/cm." }] },
+    { label: "Drain", color: "rf", items: [{ id: "VDS", label: "Drain–source voltage V_DS", min: 0, max: 100, step: 1, value: 40, fmt: (v) => v.toFixed(v < 1 ? 1 : 0) + " V" }, { type: "note", text: "Avalanche starts when the peak field reaches ≈ 3.7×10⁵ V/cm, the critical field at this doping." }] },
   ],
   presets: [
     { label: "Blocking 40 V", set: { VGS: 0, VDS: 40 } }, { label: "Near breakdown, 90 V", set: { VGS: 0, VDS: 90 } },
@@ -47,7 +47,8 @@ const atomic = {
   cuts: [{ id: "vert", label: "Vertical: source → drain", a: [35, 8], b: [35, 114] }, { id: "mos", label: "Gate oxide → p-body", a: [78, 26], b: [40, 26] }],
   solve(st) {
     const V = verticalCut(st.VDS), M = mosCut(st.VGS);
-    let Emax = 0; for (const e of V.s.E) Emax = Math.max(Emax, Math.abs(e));
+    let Emax = 0; // peak at the blocking (body/drift) junction, not the built-in field of the n⁺/p-body junction above it
+    for (let i = 0; i < V.g.x.length; i++) if (V.g.x[i] > L_SRC + L_BODY / 2) Emax = Math.max(Emax, Math.abs(V.s.E[i]));
     const p = devParams(25);
     const id = idDC(st.VGS, st.VDS, p);
     return { V, M, Emax, spans: depletedSpans(V.g, V.s, 0.5), id };
@@ -75,7 +76,7 @@ const atomic = {
     const ions = yb - yt > 0.4 ? [{ x: 2, y: yt, w: 64, h: Math.max(0, yj - yt), sign: -1 }, { x: 94, y: yt, w: 64, h: Math.max(0, yj - yt), sign: -1 },
       { x: 2, y: yj, w: 64, h: yb - yj, sign: 1, dens: 0.25 }, { x: 94, y: yj, w: 64, h: yb - yj, sign: 1, dens: 0.25 }] : [];
     const arrows = flow > 0 ? [{ x1: 60, y1: 12, x2: 60, y2: 30, color: "e", label: "e⁻" }, { x1: 80, y1: 60, x2: 80, y2: 92, color: "e", label: "e⁻ to drain" }] : [];
-    if (S.Emax > ECRIT * 0.9) arrows.push({ x1: 30, y1: yj + 6, x2: 30, y2: yj - 2, color: "bad", label: "avalanche!" });
+    if (S.Emax > ECRIT) arrows.push({ x1: 30, y1: yj + 6, x2: 30, y2: yj - 2, color: "bad", label: "avalanche!" });
     return {
       regions: [
         { x: 0, y: 114, w: 160, h: 6, mat: "metal" },
@@ -91,7 +92,7 @@ const atomic = {
         { x: 80, y: 30, text: "gate", size: 10 }, { x: 20, y: 12, text: "n⁺", bold: true }, { x: 20, y: 22, text: "p-body", size: 10 },
         { x: 130, y: 70, text: "n⁻ drift (5×10¹⁵)", size: 10 }, { x: 130, y: 107, text: "n⁺ substrate", size: 10 },
       ],
-      terminals: [{ x: 120, y: 4, text: "S 0 V" }, { x: 80, y: 4, text: `G ${st.VGS.toFixed(1)} V` }, { x: 120, y: 117, text: `D ${st.VDS.toFixed(0)} V` }],
+      terminals: [{ x: 120, y: 4, text: "S 0 V" }, { x: 80, y: 4, text: `G ${st.VGS.toFixed(1)} V` }, { x: 120, y: 117, text: `D ${st.VDS.toFixed(st.VDS < 1 ? 1 : 0)} V` }],
     };
   },
   bands(S, st, cut) {
@@ -106,17 +107,20 @@ const atomic = {
   },
   readouts(S, st) {
     const span = S.spans.find((sp) => sp[0] < L_SRC + L_BODY + 50 && sp[1] > L_SRC + L_BODY);
-    return [["Peak field", (S.Emax / 1e5).toFixed(2) + "×10⁵ V/cm", S.Emax > ECRIT ? "warn" : S.Emax > 0.8 * ECRIT ? "" : "good"],
+    return [["Peak field", (S.Emax / 1e5).toFixed(2) + "×10⁵ V/cm", S.Emax > ECRIT ? "warn" : S.Emax > 0.9 * ECRIT ? "" : "good"],
       ["Depletion into drift", span ? ((span[1] - L_SRC - L_BODY) / 1000).toFixed(2) + " µm" : "—"],
       ["Channel electrons", S.M.ns.toExponential(1) + " cm⁻²"], ["I_D (model)", fSI(S.id, "A")]];
   },
-  foot: "Vertical 1D Poisson through the body (n⁺ 10²⁰ | p-body 2×10¹⁷ | n⁻ drift 5×10¹⁵, 5 µm | n⁺ 10¹⁹), quasi-Fermi levels at the contacts. Gate cut: 50 nm trench oxide on the p-body with an n⁺-poly gate. Avalanche is flagged, not modelled. Illustrative values.",
+  foot: "Vertical 1D Poisson through the body (n⁺ 10²⁰ | p-body 2×10¹⁷ | n⁻ drift 5×10¹⁵, 5 µm | n⁺ 10¹⁹), quasi-Fermi levels at the contacts. Gate cut: 50 nm trench oxide on the p-body with an n⁺-poly gate. Avalanche is flagged at 3.7×10⁵ V/cm, not modelled. Illustrative values.",
 };
 
-// ---------- compact model ----------
+// ---------- compact model (active area 0.12 cm², cell pitch 3 µm) ----------
+const AREA = 0.12, PITCH = 3e-4, MU_BULK = 1360, MU_CH = 400; // cm², cm, cm²/V·s
+const RDRIFT = (L_DRIFT * 1e-7) / (q * MU_BULK * N_DRIFT * AREA); // Ω at 25 °C
+const BETA = (MU_CH * ((3.9 * eps0) / (TOXG * 1e-7)) * ((2 * AREA) / PITCH)) / (L_BODY * 1e-7); // two sidewall channels per cell, A/V²
 function devParams(Tj) {
   const k = Math.pow((Tj + 273.15) / 300, 2.3);
-  return { Vt: 3.2 - 0.005 * (Tj - 25), n: 1.4, beta: 55 / Math.pow((Tj + 273.15) / 300, 1.5), Ut: 0.0259 * (Tj + 273.15) / 300, theta: 0.06, lambda: 0.002, Rd: 0.0042 * k, Rs: 0.0008 * k };
+  return { Vt: 3.2 - 0.005 * (Tj - 25), n: 1.4, beta: BETA / Math.pow((Tj + 273.15) / 300, 1.5), Ut: 0.0259 * (Tj + 273.15) / 300, theta: 0.06, lambda: 0.002, Rd: RDRIFT * k + 0.0004, Rs: 0.0008 * Math.sqrt(k) };
 }
 function idDC(VGS, VDS, p) { // channel in series with drift + substrate resistance (quasi-saturation)
   if (VDS <= 0) return 0;
@@ -129,40 +133,40 @@ function idDC(VGS, VDS, p) { // channel in series with drift + substrate resista
   return (lo + hi) / 2;
 }
 const ronAt = (VGS, p) => { const v = 0.1; return v / Math.max(idDC(VGS, v, p), 1e-9); };
-const CGS = 4.2e-9, CGD0 = 0.9e-9, CDS0 = 2.2e-9;
+const CGS = 4.2e-9, CGD0 = 0.9e-9;
 const Cgd = (v) => CGD0 / Math.sqrt(1 + Math.max(v, 0) / 0.8);
-function vplat(IL, p) { let lo = p.Vt - 0.5, hi = 15; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (ekvId(m, 40, p) > IL) hi = m; else lo = m; } return (lo + hi) / 2; }
+function vplat(IL, Vbus, p) { let lo = p.Vt - 0.5, hi = 15; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (ekvId(m, Vbus, p) > IL) hi = m; else lo = m; } return (lo + hi) / 2; }
 
 function switching(st) {
   const p = devParams(st.Tj);
-  const Ron = ronAt(st.Vdrv, p), Vpl = vplat(st.IL, p);
-  const dt = 0.25e-9, out = { t: [], vgs: [], vds: [], id: [], qg: [] };
+  const Ron = ronAt(st.Vdrv, p), Vpl = vplat(st.IL, st.Vbus, p);
+  const dt = Math.max(0.025e-9, Math.min(0.25e-9, st.Rg * 0.05e-9)), out = { t: [], vgs: [], vds: [], id: [], qg: [] };
   let t = 0, vgs = 0, vds = st.Vbus, id = 0, qg = 0, Eon = 0, Eoff = 0;
   const push = () => { out.t.push(t * 1e9); out.vgs.push(vgs); out.vds.push(vds); out.id.push(id); out.qg.push(qg * 1e9); };
-  // turn-on
+  const vOn = (v) => st.IL * ronAt(Math.max(v, Vpl), p), vEnd = vOn(Vpl); // ohmic drop at I_L; the plateau ends when V_DS reaches it
+  // turn-on: 0 current rise → 1 Miller plateau → 2 rest of the charge
   // run each edge until the gate has settled, then 30 % longer, so the time axis fits the transition
-  let settle = 0;
+  let settle = 0, ph = 0;
   while (t < 3e-6 && (settle === 0 || t < settle * 1.3)) {
     if (!settle && vgs > 0.985 * st.Vdrv) settle = t;
     const ig = (st.Vdrv - vgs) / st.Rg;
-    const isat = ekvId(vgs, st.Vbus, p);
-    if (id < st.IL - 1e-6 && vds >= st.Vbus - 1e-9) { // current rise, drain clamped at V_bus by the freewheeling diode
-      vgs += ig * dt / (CGS + Cgd(vds)); id = Math.min(st.IL, isat);
-    } else if (vds > st.IL * Ron * 1.02) { // Miller plateau: gate current discharges C_gd
-      id = st.IL; vds = Math.max(st.IL * Ron, vds - ig * dt / Cgd(vds)); vgs = Math.max(vgs, Vpl);
-    } else { vgs += ig * dt / (CGS + Cgd(vds)); id = st.IL; vds = st.IL * ronAt(Math.max(vgs, p.Vt + 0.5), p); }
+    if (ph === 0) { // drain clamped at V_bus by the freewheeling diode until the channel carries I_L
+      vgs += ig * dt / (CGS + Cgd(vds)); id = Math.min(st.IL, ekvId(vgs, st.Vbus, p));
+      if (vgs >= Vpl) { vgs = Vpl; id = st.IL; ph = 1; }
+    } else if (ph === 1) { // Miller plateau: gate current discharges C_gd
+      vds -= ig * dt / Cgd(vds); if (vds <= vEnd) { vds = vEnd; ph = 2; }
+    } else { vgs += ig * dt / (CGS + Cgd(vds)); vds = vOn(vgs); }
     qg += ig * dt; Eon += vds * id * dt; t += dt; push();
   }
-  // turn-off
+  // turn-off: the same three phases in reverse
   const t0 = t;
-  let settle2 = 0;
+  let settle2 = 0; ph = 0;
   while (t - t0 < 3e-6 && (settle2 === 0 || t - t0 < settle2 * 1.3)) {
     if (!settle2 && vgs < 0.015 * st.Vdrv) settle2 = t - t0;
     const ig = (0 - vgs) / st.Rg; // negative
-    const isat = ekvId(vgs, st.Vbus, p);
-    if (vgs > Vpl + 1e-3 && vds < st.Vbus - 1e-6 && vds <= st.IL * Ron * 1.05) { vgs += ig * dt / (CGS + Cgd(vds)); vds = st.IL * ronAt(Math.max(vgs, p.Vt + 0.5), p); id = st.IL; }
-    else if (vds < st.Vbus - 1e-6) { vgs = Math.min(vgs, Vpl); id = st.IL; vds = Math.min(st.Vbus, vds - ig * dt / Cgd(vds)); }
-    else { vgs += ig * dt / (CGS + Cgd(vds)); id = Math.min(st.IL, isat); vds = st.Vbus; }
+    if (ph === 0) { vgs += ig * dt / (CGS + Cgd(vds)); if (vgs <= Vpl) { vgs = Vpl; ph = 1; } vds = vOn(vgs); }
+    else if (ph === 1) { vds -= ig * dt / Cgd(vds); if (vds >= st.Vbus) { vds = st.Vbus; ph = 2; } }
+    else { vgs += ig * dt / (CGS + Cgd(vds)); id = Math.min(st.IL, ekvId(vgs, st.Vbus, p)); }
     qg += ig * dt; Eoff += vds * id * dt; t += dt; push();
   }
   return { ...out, Eon, Eoff, Ron, Vpl, tOff: t0 * 1e9, nOn: out.t.findIndex((x) => x >= t0 * 1e9) };
@@ -179,6 +183,8 @@ function driftField(V) {
   const E = map(y, (yy) => { const yc = yy * 1e-4; return yc > W ? 0 : Math.max(0, Emax - a * yc); });
   return { y, E, Emax, W: W * 1e4, pt };
 }
+
+const BVDSS = (() => { let V = 20; while (driftField(V).Emax < ECRIT) V += 0.5; return V; })(); // V, where the peak field reaches E_crit
 
 const bench = {
   intro: "A gate driver switches the MOSFET in a clamped inductive circuit (a buck-converter leg): the load inductor holds the current constant, a freewheeling diode clamps the drain to the bus. This is the standard double-pulse test.",
@@ -222,9 +228,9 @@ const bench = {
     { id: "tp3", tp: 3, s: "dev", d: "an", dn: "DC", t: "Output characteristics", x: "I_D vs V_DS for V_GS = 4…10 V. At high current the drift resistance bends the curves (quasi-saturation). Marker: on-state operating point.", eq: "I<sub>D</sub> = I<sub>ch</sub>(V<sub>GS</sub>, V<sub>DS</sub> − I<sub>D</sub>R<sub>drift</sub>),&nbsp; R<sub>on</sub> = R<sub>ch</sub> + R<sub>drift</sub> + R<sub>sub</sub>" },
     { id: "tp4", tp: 4, s: "dev", d: "dc", dn: "blocking", t: "Drift region: field when blocking V_bus", x: "Triangular field profile from the body junction into the drift layer. If it reaches the substrate the profile becomes a trapezoid (punch-through).", eq: "E(y) = E<sub>max</sub> − qN<sub>D</sub>y/ε,&nbsp; V = ∫E dy,&nbsp; avalanche when E<sub>max</sub> ≈ E<sub>crit</sub>" },
     { id: "tp5", tp: 5, s: "dev", d: "rf", dn: "losses", t: "Power loss vs switching frequency", x: "Conduction loss is flat, switching loss grows with f_sw. The crossover sets the practical frequency.", eq: "P = I<sub>L</sub>²R<sub>on</sub>·D + (E<sub>on</sub> + E<sub>off</sub>)·f<sub>sw</sub> + Q<sub>G</sub>V<sub>drv</sub>f<sub>sw</sub>,&nbsp; D = 0.5" },
-    { id: "a1", chip: "R–BV", s: "dev", d: "an", dn: "limits", t: "Specific on-resistance vs breakdown", x: "The drift region sets a hard trade-off: R_on,sp ∝ BV^2.5 for silicon. SiC (10× higher critical field) and superjunction devices beat the silicon line.", eq: "R<sub>on,sp</sub> = 4BV²/(εµE<sub>c</sub>³)  ≈ 5.9×10⁻⁹·BV<sup>2.5</sup> Ω·cm² (Si)" },
+    { id: "a1", chip: "R–BV", s: "dev", d: "an", dn: "limits", t: "Specific on-resistance vs breakdown", x: "The drift region sets a hard trade-off: R_on,sp ∝ BV^2.5 for silicon. 4H-SiC (≈ 10× higher critical field) sits several hundred times lower. Superjunctions share the field between n and p columns, so R_on,sp grows only linearly with BV and they win above ≈ 200 V.", eq: "R<sub>on,sp</sub> = 4BV²/(εµE<sub>c</sub>³)  ≈ 5.9×10⁻⁹·BV<sup>2.5</sup> Ω·cm² (Si), 2.95×10⁻¹¹·BV<sup>2.28</sup> (4H-SiC)<br>superjunction: R<sub>on,sp</sub> ≈ 4d·BV/(εµE<sub>c</sub>²), column width d = 5 µm" },
   ],
-  foot: "Model: EKV channel (V_t = 3.2 V, n = 1.4) in series with drift and substrate resistance (R_on ≈ 6 mΩ at 10 V, 25 °C, ∝ T^2.3); C_gs = 4.2 nF, C_gd = 0.9 nF/√(1+V/0.8), ideal diode and inductor, no stray inductance (no ringing). Drift layer 5 µm at 5×10¹⁵ cm⁻³. Illustrative values.",
+  foot: "Model: EKV channel (V_t = 3.2 V, n = 1.4) in series with drift and substrate resistance (R_on ≈ 6 mΩ at 10 V, 25 °C; drift part ∝ T^2.3), active area 0.12 cm²; C_gs = 4.2 nF, C_gd = 0.9 nF/√(1+V/0.8), ideal diode and inductor, no stray inductance (no ringing). Diode recovery and the energy stored in C_oss are not counted, so real turn-on loss is higher. Drift layer 5 µm at 5×10¹⁵ cm⁻³. Illustrative values.",
   sim(st) {
     const R = { p: devParams(st.Tj) };
     R.sw = switching(st);
@@ -239,6 +245,7 @@ const bench = {
     R.Pg = map(R.fr, (fk) => R.qgTot * 1e-9 * st.Vdrv * fk * 1e3);
     R.Ptot = map(R.fr, (fk, i) => Pc + R.Psw[i] + R.Pg[i]);
     R.Pnow = Pc + (R.sw.Eon + R.sw.Eoff) * st.fsw * 1e3 + R.qgTot * 1e-9 * st.Vdrv * st.fsw * 1e3;
+    R.rsp = ronAt(10, devParams(25)) * AREA; // Ω·cm²
     R.bv = linspace(20, 1200, 120);
     return R;
   },
@@ -247,10 +254,10 @@ const bench = {
     const n = S.t.length, cur = (api.frame * 4) % n, tc = S.t[cur];
     const bd = R.df.Emax > ECRIT;
     api.status([
-      ["R_on at V_drv", (S.Ron * 1000).toFixed(2) + " mΩ", ""], ["Miller plateau", S.Vpl.toFixed(2) + " V", st.Vdrv - S.Vpl < 2 ? "warn" : ""],
+      ["R_on at V_drv", (S.Ron * 1000).toFixed(2) + " mΩ", ""], ["Miller plateau", S.Vpl.toFixed(2) + " V", st.Vdrv - S.Vpl < 2.5 ? "warn" : ""],
       ["E_on + E_off", ((S.Eon + S.Eoff) * 1e6).toFixed(1) + " µJ", ""], ["Total loss", R.Pnow.toFixed(1) + " W", R.Pnow > 30 ? "warn" : ""],
       ["Blocking field", (R.df.Emax / 1e5).toFixed(2) + "×10⁵ V/cm", bd ? "warn" : "good"],
-      ["Efficiency (leg)", (100 * (1 - R.Pnow / (st.Vbus * st.IL * 0.5))).toFixed(1) + " %", ""],
+      ["Efficiency (MOSFET loss only)", (100 * (1 - R.Pnow / (st.Vbus * st.IL * 0.5))).toFixed(1) + " %", ""],
     ]);
     api.q(".dev")?.classList.toggle("fault", bd);
     const tt = Float64Array.from(S.t);
@@ -271,12 +278,13 @@ const bench = {
     api.ro("tp4", [["E_max", (R.df.Emax / 1e5).toFixed(2) + "×10⁵ V/cm", bd ? "warn" : "good"], ["Depletion depth", R.df.W.toFixed(2) + " µm"], ["Margin to avalanche", ((1 - R.df.Emax / ECRIT) * 100).toFixed(0) + " %", bd ? "warn" : ""]]);
     api.plot("tp5", { xlog: true, xmin: 10, xmax: 2000, ymin: 0, xlabel: "f_sw (kHz)", ylabel: "P (W)", legend: true, series: [{ x: R.fr, y: map(R.fr, () => R.Pc), color: C.dc, w: 1.6, label: "conduction" }, { x: R.fr, y: R.Psw, color: C.rf, w: 1.6, label: "switching" }, { x: R.fr, y: R.Ptot, color: C.ink, w: 2.2, label: "total" }], points: [{ x: st.fsw, y: R.Pnow, color: C.ink, label: R.Pnow.toFixed(1) + " W" }] });
     api.ro("tp5", [["Conduction", R.Pc.toFixed(2) + " W"], ["Switching", ((S.Eon + S.Eoff) * st.fsw * 1e3).toFixed(2) + " W"], ["Gate drive", (R.qgTot * 1e-9 * st.Vdrv * st.fsw * 1e3).toFixed(2) + " W"]]);
-    const si = map(R.bv, (b) => 5.93e-9 * Math.pow(b, 2.5) * 1000), sic = map(R.bv, (b) => 5.93e-9 * Math.pow(b, 2.5) * 1000 / 400), sj = map(R.bv, (b) => 5.93e-9 * Math.pow(b, 2.5) * 1000 / 6);
-    const thisBV = 90, thisR = 5.93e-9 * Math.pow(thisBV, 2.5) * 1000 * 1.6;
+    const si = map(R.bv, (b) => 5.93e-9 * Math.pow(b, 2.5) * 1000), sic = map(R.bv, (b) => 2.95e-11 * Math.pow(b, 2.28) * 1000);
+    const sj = map(R.bv, (b) => (4 * 5e-4 * b) / (MAT.Si.eps * eps0 * 1200 * 9e10) * 1000); // d = 5 µm, µ = 1200 cm²/V·s, E_c = 3×10⁵ V/cm
+    const thisBV = BVDSS, thisR = R.rsp * 1000;
     api.plot("a1", { xlog: true, ylog: true, xmin: 20, xmax: 1200, ymin: 1e-4, ymax: 1e3, xlabel: "BV (V)", ylabel: "R_on,sp (mΩ·cm²)", legend: true,
       series: [{ x: R.bv, y: si, color: C.ink, w: 2, label: "Si limit" }, { x: R.bv, y: sj, color: C.ph, w: 1.4, dash: [4, 3], label: "superjunction" }, { x: R.bv, y: sic, color: C.ok, w: 1.4, dash: [2, 3], label: "4H-SiC limit" }],
       points: [{ x: thisBV, y: thisR, color: C.rf, label: "this device" }] });
-    api.ro("a1", [["This device BV", "≈ 90 V"], ["R_on,sp", thisR.toFixed(3) + " mΩ·cm²"]]);
+    api.ro("a1", [["This device BV", "≈ " + thisBV.toFixed(0) + " V"], ["R_on,sp (10 V, 25 °C)", thisR.toFixed(2) + " mΩ·cm²"], ["Si limit at this BV", (5.93e-9 * Math.pow(thisBV, 2.5) * 1000).toFixed(2) + " mΩ·cm²"]]);
   },
 };
 
