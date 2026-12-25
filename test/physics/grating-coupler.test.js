@@ -51,6 +51,11 @@ test("the optimised preset is the optimum and its loss is realistic", () => {
   assert.ok(10 * Math.log10(preset(/misaligned/).c.eta) < 10 * Math.log10(R.c.eta) - 1.5);
 });
 
+test("a 1 dB band cut by the plotted window is given as a lower bound", () => {
+  assert.equal(run().bwTxt, `${run().bw1.toFixed(0)} nm`);
+  assert.match(preset(/Wrong fibre angle/).bwTxt, /^> /);
+});
+
 test("coupling never exceeds 100 % and both views agree", () => {
   for (const box of [0.8, 1.65, 1.95, 3.2]) for (const etch of [20, 90, 160]) { const c = run({ box, etch }).c; assert.ok(c.eta >= 0 && c.eta <= c.D * c.ov); }
   near(atomic.solve(stateOf(atomic)).c.eta, run().c.eta, 1e-9, "atomic view versus bench");
