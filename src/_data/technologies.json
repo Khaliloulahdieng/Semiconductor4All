@@ -1,0 +1,34 @@
+[
+  {
+    "id": "cmos",
+    "name": "CMOS / FD-SOI",
+    "short": "CMOS",
+    "color": "cmos",
+    "blurb": "The logic transistor. Gate voltage opens or closes an electron channel; FD-SOI adds a buried oxide and a back gate to tune the threshold on the fly.",
+    "planned": []
+  },
+  {
+    "id": "photonics",
+    "name": "Silicon Photonics",
+    "short": "Photonics",
+    "color": "phot",
+    "blurb": "Light guided in silicon waveguides. Carriers and heat change the refractive index, turning electrical bits into optical ones.",
+    "planned": []
+  },
+  {
+    "id": "rf",
+    "name": "RF",
+    "short": "RF",
+    "color": "rf",
+    "blurb": "Devices that switch and amplify radio signals: low loss, high isolation, low distortion, at GHz frequencies.",
+    "planned": []
+  },
+  {
+    "id": "power-memory",
+    "name": "Power & Memory",
+    "short": "Power & Memory",
+    "color": "pwr",
+    "blurb": "Devices that block hundreds of volts or store a bit: drift regions, breakdown, floating gates and bitcells.",
+    "planned": []
+  }
+]

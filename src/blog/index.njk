@@ -1,0 +1,21 @@
+---
+layout: layouts/base.njk
+permalink: /blog/
+title: Articles
+description: Technical articles on semiconductor devices, each linked to live simulations.
+---
+<div class="wrap page">
+  <header class="page-head">
+    <span class="kicker">Blog</span>
+    <h1>Articles</h1>
+    <p class="lead">{{ description }} Subscribe with the <a href="/feed.xml">Atom feed</a>.</p>
+  </header>
+  {%- if collections.tagList.length %}
+  <div class="tech-switch" aria-label="Topics">
+    {%- for t in collections.tagList %}<a class="pill" href="/blog/tags/{{ t | slug2 }}/">#{{ t }}</a>{% endfor %}
+  </div>
+  {%- endif %}
+  <ul class="post-list">
+    {%- for p in collections.posts | reverse %}{% include "partials/post-item.njk" %}{% endfor %}
+  </ul>
+</div>

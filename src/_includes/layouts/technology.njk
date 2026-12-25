@@ -1,0 +1,37 @@
+---
+layout: layouts/base.njk
+---
+{%- set tk = technologies | findTech(tech) %}
+{%- set built = collections.devices | byTech(tech) %}
+<div class="wrap page">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/technologies/">Technologies</a><span>/</span><span aria-current="page">{{ tk.name }}</span></nav>
+  <header class="page-head t-{{ tk.color }}">
+    <span class="kicker">Technology</span>
+    <h1>{{ tk.name }}</h1>
+    <p class="lead">{{ tk.blurb }}</p>
+  </header>
+
+  <div class="tech-switch" role="navigation" aria-label="Other technologies">
+    {%- for t in technologies %}
+    <a class="pill t-{{ t.color }}" href="/technologies/{{ t.id }}/" {% if t.id == tech %}aria-current="page"{% endif %}>{{ t.short }}</a>
+    {%- endfor %}
+  </div>
+
+  <h2 class="sec-h">Devices <small>{{ built.length }} with live simulations</small></h2>
+  <div class="dgrid">
+    {%- for d in built %}{% include "partials/device-card.njk" %}{% endfor %}
+    {%- for p in tk.planned %}
+    <div class="dcard soon t-{{ tk.color }}" aria-disabled="true">
+      <div class="dcard-body">
+        <span class="kicker">Coming soon</span>
+        <h3>{{ p.title }}</h3>
+        <p>{{ p.summary }}</p>
+      </div>
+    </div>
+    {%- endfor %}
+  </div>
+
+  {%- if content | trim %}
+  <section class="prose">{{ content | safe }}</section>
+  {%- endif %}
+</div>

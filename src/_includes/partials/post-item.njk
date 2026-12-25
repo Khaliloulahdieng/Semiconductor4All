@@ -1,0 +1,7 @@
+{#- expects `p` (a post) -#}
+<li class="post-item">
+  <time datetime="{{ p.date | isoDate }}">{{ p.date | readableDate }}</time>
+  <h3><a href="{{ p.url }}">{{ p.data.title }}</a></h3>
+  {%- if p.data.description %}<p>{{ p.data.description }}</p>{% endif %}
+  <ul class="tags">{% for t in p.data.tags %}{% if t != "posts" %}<li><a href="/blog/tags/{{ t | slug2 }}/">{{ t }}</a></li>{% endif %}{% endfor %}</ul>
+</li>

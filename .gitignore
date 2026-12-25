@@ -1,0 +1,16 @@
+node_modules/
+_site/
+.cache/
+
+# OS and editor clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+npm-debug.log*
+
+# secrets, if you ever add analytics or API keys
+.env
+
+# local Claude Code settings (only used on this machine)
+.claude/

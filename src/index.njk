@@ -1,0 +1,50 @@
+---
+layout: layouts/base.njk
+---
+<section class="hero">
+  <div class="wrap hero-row">
+    <div class="hero-text">
+      <span class="kicker">Interactive semiconductor physics</span>
+      <h1>See how chips work, from the atom up.</h1>
+      <p class="lead">Pick a technology, open a device, and run two live simulations: one shows atoms, electrons, holes and energy bands; the other puts the device on a test bench with probes at every node.</p>
+      <div class="hero-cta">
+        <a class="btn primary" href="#technologies">Choose a technology</a>
+        <a class="btn" href="/blog/">Read the articles</a>
+      </div>
+    </div>
+    <ol class="steps" aria-label="How the site works">
+      <li><b>1</b><span><strong>Technology</strong> CMOS, photonics, RF, power &amp; memory</span></li>
+      <li><b>2</b><span><strong>Device</strong> a card for every device of that technology</span></li>
+      <li><b>3</b><span><strong>Atomic physics</strong> lattice, carriers, depletion, band diagram</span></li>
+      <li><b>4</b><span><strong>How it works</strong> a test bench you can drive and probe</span></li>
+    </ol>
+  </div>
+</section>
+
+<div class="wrap page">
+  <h2 class="sec-h" id="technologies">1 · Choose a technology</h2>
+  <div class="tgrid">
+    {%- for t in technologies %}
+    {%- set n = (collections.devices | byTech(t.id)).length %}
+    <a class="tcard t-{{ t.color }}" href="/technologies/{{ t.id }}/">
+      <span class="tcard-icon" aria-hidden="true">{% include "icons/" + t.id + ".njk" %}</span>
+      <h3>{{ t.name }}</h3>
+      <p>{{ t.blurb }}</p>
+      <span class="tcard-meta">{{ n }} live devices{% if t.planned.length %} · {{ t.planned.length }} coming soon{% endif %}</span>
+    </a>
+    {%- endfor %}
+  </div>
+
+  <h2 class="sec-h">Start with these devices <a class="more" href="/devices/">All {{ collections.devices.length }} devices →</a></h2>
+  <div class="dgrid">
+    {%- for d in collections.devices %}{% if loop.index0 < 4 %}{% include "partials/device-card.njk" %}{% endif %}{% endfor %}
+  </div>
+
+  <h2 class="sec-h">Latest articles <a class="more" href="/blog/">All articles →</a></h2>
+  {%- set latestPosts = collections.posts | latest(3) %}
+  {%- if latestPosts.length %}
+  <ul class="post-list">{% for p in latestPosts %}{% include "partials/post-item.njk" %}{% endfor %}</ul>
+  {%- else %}
+  <p class="muted">Articles are on the way.</p>
+  {%- endif %}
+</div>

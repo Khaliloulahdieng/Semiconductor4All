@@ -1,0 +1,4 @@
+{
+  "layout": "layouts/device.njk",
+  "permalink": "/devices/{{ deviceId }}/"
+}

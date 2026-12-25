@@ -1,0 +1,31 @@
+---
+layout: layouts/base.njk
+katex: true
+sim: true
+---
+<div class="wrap page">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/blog/">Articles</a><span>/</span><span aria-current="page">{{ title }}</span></nav>
+  <article class="post">
+    <header class="post-head">
+      {%- if draft %}<span class="draft-flag">Draft: not published by npm run build</span>{% endif %}
+      <h1>{{ title }}</h1>
+      {%- if description %}<p class="lead">{{ description }}</p>{% endif %}
+      <p class="meta">
+        <time datetime="{{ page.date | isoDate }}">{{ page.date | readableDate }}</time>
+        {%- if updated %} · updated <time datetime="{{ updated | isoDate }}">{{ updated | readableDate }}</time>{% endif %}
+        {%- for t in tags %}{% if t != "posts" %} · <a href="/blog/tags/{{ t | slug2 }}/">#{{ t }}</a>{% endif %}{% endfor %}
+      </p>
+    </header>
+    <div class="prose">
+      {{ content | safe }}
+    </div>
+    {%- if devices and devices.length %}
+    <aside class="post-devices">
+      <h2 class="sec-h">Devices in this article</h2>
+      <div class="dgrid">
+        {%- for id in devices %}{% set d = collections.devices | findDevice(id) %}{% if d %}{% include "partials/device-card.njk" %}{% endif %}{% endfor %}
+      </div>
+    </aside>
+    {%- endif %}
+  </article>
+</div>

@@ -1,0 +1,22 @@
+---
+layout: layouts/base.njk
+permalink: /devices/
+title: All devices
+description: Every device on Semiconductor4all, grouped by technology.
+---
+<div class="wrap page">
+  <header class="page-head">
+    <span class="kicker">Step 2</span>
+    <h1>All devices</h1>
+    <p class="lead">Each live device has two simulations: atomic physics and a test bench.</p>
+  </header>
+  {%- for t in technologies %}
+  <h2 class="sec-h t-{{ t.color }}"><a href="/technologies/{{ t.id }}/">{{ t.name }}</a></h2>
+  <div class="dgrid">
+    {%- for d in collections.devices | byTech(t.id) %}{% include "partials/device-card.njk" %}{% endfor %}
+    {%- for p in t.planned %}
+    <div class="dcard soon t-{{ t.color }}" aria-disabled="true"><div class="dcard-body"><span class="kicker">Coming soon</span><h3>{{ p.title }}</h3><p>{{ p.summary }}</p></div></div>
+    {%- endfor %}
+  </div>
+  {%- endfor %}
+</div>

@@ -1,0 +1,4 @@
+{
+  "layout": "layouts/technology.njk",
+  "permalink": "/technologies/{{ tech }}/"
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="{{ site.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  {%- set pageTitle = (title + " · " + site.title) if title else (site.title + " · " + site.tagline) %}
+  {%- set pageDesc = description or summary or site.description %}
+  <title>{{ pageTitle }}</title>
+  <meta name="description" content="{{ pageDesc }}">
+  <link rel="canonical" href="{{ page.url | absUrl(site.url) }}">
+  <meta property="og:type" content="{{ 'article' if layout == 'layouts/post.njk' else 'website' }}">
+  <meta property="og:site_name" content="{{ site.title }}">
+  <meta property="og:title" content="{{ title or site.title }}">
+  <meta property="og:description" content="{{ pageDesc }}">
+  <meta property="og:url" content="{{ page.url | absUrl(site.url) }}">
+  <meta property="og:image" content="{{ (image or '/assets/img/social.png') | absUrl(site.url) }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="application/atom+xml" href="/feed.xml" title="{{ site.title }}">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/fonts.css">
+  <link rel="stylesheet" href="/assets/css/site.css">
+  {%- if sim %}
+  <link rel="stylesheet" href="/assets/css/sim.css">
+  {%- endif %}
+  {%- if katex %}
+  <link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
+  {%- endif %}
+  <script>try{var t=localStorage.getItem("s4a-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  {% include "partials/header.njk" %}
+  <main id="main">
+    {{ content | safe }}
+  </main>
+  {% include "partials/footer.njk" %}
+  <script type="module" src="/assets/js/site.js"></script>
+  {%- if sim %}
+  <script type="module" src="/assets/js/sim.js"></script>
+  {%- endif %}
+</body>
+</html>

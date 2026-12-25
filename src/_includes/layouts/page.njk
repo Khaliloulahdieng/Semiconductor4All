@@ -1,0 +1,10 @@
+---
+layout: layouts/base.njk
+---
+<div class="wrap page">
+  <header class="page-head">
+    <h1>{{ title }}</h1>
+    {%- if description %}<p class="lead">{{ description }}</p>{% endif %}
+  </header>
+  <div class="prose">{{ content | safe }}</div>
+</div>
