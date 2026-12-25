@@ -1,8 +1,8 @@
 /* Semiconductor4all — site shell. Tokens follow the SiPh MZM test bench design. */
 :root{
   --bg:#e9eeec; --panel:#fafcfb; --sunk:#f2f6f4; --ink:#13201c; --muted:#5a6964; --line:#cfd8d4; --edge:#9fb0aa; --grid:#e3e9e6;
-  --opt:#0a6fae; --opt2:#0d8f7c; --rf:#b8235f; --dc:#a86d12; --heat:#c9423c; --ph:#6047c9; --ok:#2b8a55; --bad:#c7321d; --shadow:rgba(19,32,28,.07);
-  --t-cmos:#6047c9; --t-phot:#0a6fae; --t-rf:#b8235f; --t-pwr:#a86d12;
+  --opt:#0a6fae; --opt2:#0d8f7c; --rf:#b8235f; --dc:#8f5c0b; --heat:#c9423c; --ph:#6047c9; --ok:#1f7446; --bad:#c7321d; --shadow:rgba(19,32,28,.07);
+  --t-cmos:#6047c9; --t-phot:#0a6fae; --t-rf:#b8235f; --t-pwr:#8f5c0b;
   --e:#1f63d6; --h:#d0342c;
   --m-si:#cdd8d3; --m-n:#bfd3ea; --m-p:#ecd0cf; --m-np:#8fb3dd; --m-pp:#e0a6a3; --m-ox:#eef3d9; --m-box:#e3ebc6; --m-poly:#9aa3ad; --m-metal:#b9a46a; --m-ge:#cfc2e6; --m-trap:#b7a993; --m-hr:#e4e7e2; --m-clad:#e6f0f6;
   --f-disp:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
