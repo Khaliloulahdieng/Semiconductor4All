@@ -3,19 +3,25 @@ import { fSI, f } from "../lib/physics.js";
 import { map, linspace } from "../lib/plot.js";
 
 const PI = Math.PI, NOX = 1.444, W0 = 5.2; // fibre mode waist (µm)
-// effective indices of the 220 nm slab (unetched) and of the etched teeth, with a simple linear dispersion
-const nFull = (lam) => 2.85 - 1.0 * (lam - 1.55);
-const nEtch = (lam, etch) => nFull(lam) - 0.0036 * etch - 0.4 * (lam - 1.55) * etch / 220;
+// TE0 effective indices of the 220 nm slab (unetched) and of the etched grooves, clad in oxide: fits to a slab-mode solver
+const nFull = (lam) => 2.848 - 0.55 * (lam - 1.55);
+const nEtch = (lam, etch) => nFull(lam) - etch * (0.003 + 2.05e-5 * etch) - 0.25 * (lam - 1.55) * etch / 220;
 const neff = (lam, g) => g.ff * nFull(lam) + (1 - g.ff) * nEtch(lam, g.etch);
 // first-order diffraction angle into air (deg); NaN if evanescent
 const angle = (lam, g) => { const s = neff(lam, g) - lam / (g.period / 1000); return Math.abs(s) <= 1 ? (Math.asin(s) * 180) / PI : NaN; };
-const alphaOf = (g) => 0.11 * Math.pow(g.etch / 70, 2) * 4 * g.ff * (1 - g.ff); // power leakage rate, 1/µm
-// directionality: interference between the up-going beam and its reflection from the substrate under the BOX
-const directionality = (lam, g) => 0.62 + 0.28 * Math.cos((4 * PI * NOX * g.box) / lam - (4 * PI * NOX * 2.0) / 1.55);
-function overlap(alpha, xf) { // field overlap of exp(−αx) emission with a Gaussian fibre mode centred at xf
+const alphaOf = (g) => 0.11 * Math.pow((g.etch / 70) * Math.sin(PI * g.ff), 2); // field leakage rate, 1/µm (power decays as e^(−2αx))
+// directionality: the up-going beam interferes with the down-going one reflected (r) at the BOX/substrate interface;
+// 1 − r² of the down-going power is lost. TBEST: BOX thickness for constructive interference at 1550 nm (thin-film calculation).
+const RSUB = (3.476 - NOX) / (3.476 + NOX), TBEST = 1.94;
+function directionality(lam, g) {
+  const up = 1 + RSUB * RSUB + 2 * RSUB * Math.cos(4 * PI * NOX * 0.993 * (g.box / lam - TBEST / 1.55)); // 0.993 = cos(6.9°), beam angle in oxide
+  return up / (up + 1 - RSUB * RSUB);
+}
+function overlap(alpha, xf) { // field overlap of exp(−αx) emission (x > 0) with a Gaussian fibre mode centred at xf
   const xs = linspace(0, 40, 400), dx = xs[1] - xs[0];
-  let num = 0, a2 = 0, g2 = 0;
-  for (const x of xs) { const e = Math.sqrt(2 * alpha) * Math.exp(-alpha * x), gg = Math.exp(-((x - xf) ** 2) / (W0 * W0)); num += e * gg * dx; a2 += e * e * dx; g2 += gg * gg * dx; }
+  let num = 0, a2 = 0;
+  const g2 = W0 * Math.sqrt(PI / 2); // the whole fibre mode, including the part that lies before the grating
+  for (const x of xs) { const e = Math.sqrt(2 * alpha) * Math.exp(-alpha * x), gg = Math.exp(-((x - xf) ** 2) / (W0 * W0)); num += e * gg * dx; a2 += e * e * dx; }
   return (num * num) / (a2 * g2);
 }
 function couple(lam, g) {
@@ -33,9 +39,9 @@ const atomic = {
   intro: "Side view along the waveguide. Light arrives from the left in a 220 nm silicon slab. Each etched tooth scatters a little of it; when the period is right, all those scattered waves add up in phase at one angle and form a beam aimed at the fibre above. Some light also goes down into the substrate, and whatever is not scattered continues to the right. Not to scale.",
   controls: [
     { label: "Light", color: "opt", items: [{ id: "lam", label: "Wavelength", min: 1500, max: 1600, step: 1, value: 1550, fmt: fmtNm }] },
-    { label: "Grating", color: "ph", items: [{ id: "period", label: "Period Λ", min: 560, max: 700, step: 2, value: 610, fmt: fmtNm }, { id: "etch", label: "Etch depth", min: 20, max: 160, step: 5, value: 70, fmt: fmtNm }] },
+    { label: "Grating", color: "ph", items: [{ id: "period", label: "Period Λ", min: 560, max: 700, step: 2, value: 616, fmt: fmtNm }, { id: "etch", label: "Etch depth", min: 20, max: 160, step: 5, value: 70, fmt: fmtNm }] },
   ],
-  presets: [{ label: "Standard: 610 nm, 70 nm etch", set: { lam: 1550, period: 610, etch: 70 } }, { label: "Deep etch 150 nm", set: { etch: 150 } }, { label: "Period too long", set: { period: 690 } }],
+  presets: [{ label: "Standard: 616 nm, 70 nm etch", set: { lam: 1550, period: 616, etch: 70 } }, { label: "Deep etch 150 nm", set: { etch: 150 } }, { label: "Period too long", set: { period: 690 } }],
   look: [
     "The tilted beam angle follows the Bragg (phase-matching) condition: change the period or the wavelength and watch it swing.",
     "A deeper etch scatters more per tooth, so the light leaves the grating faster (shorter emission region, see the 'Power along grating' view).",
@@ -46,7 +52,7 @@ const atomic = {
   views: [["power", "Power along grating"], ["index", "Index profile"], ["phase", "Phase matching"]],
   plotChip: "OPTICS", plotTitle: "Light along the grating", plotDom: "coupled-mode model",
   cuts: [{ id: "wg", label: "Along the waveguide", a: [5, 54], b: [215, 54] }],
-  solve(st) { const g = { ...st, ff: 0.5, box: 2.0, theta: 10, xf: 8 }; return { g, c: couple(st.lam / 1000, g) }; },
+  solve(st) { const g = { ...st, ff: 0.5, box: 2.0, theta: 10, xf: 4 }; return { g, c: couple(st.lam / 1000, g) }; },
   scene(S, st) {
     const g = S.g, c = S.c, x0 = 40, tooth = (st.period / 1000) * 9; // world units per µm ≈ 9
     const regions = [{ x: 0, y: 0, w: 220, h: 50, mat: "clad" }, { x: 0, y: 58, w: 220, h: 20, mat: "box" }, { x: 0, y: 78, w: 220, h: 12, mat: "si", dop: "i" }, { x: 0, y: 50, w: 220, h: 8, mat: "si", dop: "i" }];
@@ -64,7 +70,7 @@ const atomic = {
         { id: "upb", type: "ph", x: x0, y: 5, w: Math.min(170, decay), h: 44, dens: isNaN(c.th) ? 0 : 0.35 * c.D, vx, vy, jit: 0.02, px: 40 },
         { id: "down", type: "ph", x: x0, y: 59, w: Math.min(170, decay), h: 18, dens: 0.3 * (1 - c.D), vx, vy: -vy, jit: 0.02, px: 40 },
       ],
-      arrows: isNaN(c.th) ? [] : [{ x1: x0 + 30, y1: 46, x2: x0 + 30 + 30 * Math.tan((up * PI) / 180), y2: 16, color: "opt", label: `θ = ${up.toFixed(1)}°` }],
+      arrows: isNaN(c.th) ? [] : [{ x1: x0 + 30, y1: 46, x2: x0 + 30 + 30 * Math.tan((up * PI) / 180), y2: 16, color: "opt", label: `θ = ${up.toFixed(1)}° in air` }],
       labels: [{ x: 20, y: 46, text: "Si waveguide", size: 9 }, { x: 180, y: 68, text: "buried oxide 2 µm", size: 9, color: "muted" }, { x: 190, y: 85, text: "Si substrate", size: 9, color: "muted" }, { x: 180, y: 10, text: "fibre above →", size: 9, color: "muted" }],
       terminals: [],
     };
@@ -81,7 +87,7 @@ const atomic = {
     if (view === "index") {
       const per = st.period / 1000, x = linspace(0, 6 * per, 600);
       const y = map(x, (v) => ((v % per) / per < 0.5 ? nFull(st.lam / 1000) : nEtch(st.lam / 1000, st.etch)));
-      return { o: { xmin: 0, xmax: 6 * per, ymin: 2.3, ymax: 3.0, xlabel: "position (µm)", ylabel: "local n_eff", series: [{ x, y, color: C.ink, w: 2 }], hlines: [{ y: neff(st.lam / 1000, g), color: C.ph, dash: [4, 3], label: "average n_eff" }] }, leg: "<span>effective index of the slab: full height vs etched</span>" };
+      return { o: { xmin: 0, xmax: 6 * per, ymin: 1.7, ymax: 3.0, xlabel: "position (µm)", ylabel: "local n_eff", series: [{ x, y, color: C.ink, w: 2 }], hlines: [{ y: neff(st.lam / 1000, g), color: C.ph, dash: [4, 3], label: "average n_eff" }] }, leg: "<span>effective index of the slab: full height vs etched</span>" };
     }
     const lams = linspace(1.45, 1.65, 120);
     return { o: { xmin: 1450, xmax: 1650, ymin: -25, ymax: 35, xlabel: "λ (nm)", ylabel: "diffraction angle θ (°)", series: [{ x: map(lams, (l) => l * 1000), y: map(lams, (l) => angle(l, g)), color: C.ph, w: 2.2 }], hlines: [{ y: g.theta, color: C.opt, dash: [4, 3], label: "fibre at 10°" }], points: isNaN(c.th) ? [] : [{ x: st.lam, y: c.th, color: C.ink }] },
@@ -92,7 +98,7 @@ const atomic = {
     return [["n_eff (average)", neff(st.lam / 1000, S.g).toFixed(3)], ["Diffraction angle", isNaN(c.th) ? "evanescent" : c.th.toFixed(1) + "°"], ["Leakage α", c.a.toFixed(3) + " µm⁻¹"],
       ["1/(2α) emission length", (1 / (2 * c.a)).toFixed(1) + " µm"], ["Coupling to fibre", dB(c.eta).toFixed(2) + " dB"]];
   },
-  foot: "Coupled-mode picture: average effective index from the unetched and etched slab indices, first-order Bragg condition into air, exponential leakage with α ∝ (etch)², directionality from the BOX reflection, overlap with a 10.4 µm Gaussian fibre mode. No FDTD. Illustrative values.",
+  foot: "Coupled-mode picture: average effective index from the unetched and etched slab indices, first-order Bragg condition into air, exponential leakage with α ∝ (etch)², directionality from the BOX/substrate reflection, overlap with a 10.4 µm Gaussian fibre mode. No FDTD. Illustrative values.",
 };
 
 // ---------- bench ----------
@@ -100,15 +106,15 @@ const bench = {
   intro: "A tunable laser feeds a cleaved single-mode fibre held above the chip at an angle; the grating couples the light into the waveguide, and an on-chip photodiode (or a second grating) reads it. Tune the grating and the fibre to maximise coupling.",
   controls: [
     { label: "Laser (TP1)", color: "opt", items: [{ id: "lam", label: "Wavelength", min: 1500, max: 1600, step: 1, value: 1550, fmt: fmtNm }] },
-    { label: "Fibre (TP1)", color: "rf", items: [{ id: "theta", label: "Fibre angle", min: 0, max: 20, step: 0.5, value: 10, fmt: (v) => v.toFixed(1) + "°" }, { id: "xf", label: "Fibre position along grating", min: 0, max: 20, step: 0.5, value: 8, fmt: (v) => v.toFixed(1) + " µm" }] },
-    { label: "Grating design (TP2)", color: "ph", items: [{ id: "period", label: "Period Λ", min: 560, max: 700, step: 2, value: 610, fmt: fmtNm }, { id: "etch", label: "Etch depth", min: 20, max: 160, step: 5, value: 70, fmt: fmtNm }, { id: "ff", label: "Fill factor", min: 0.2, max: 0.8, step: 0.02, value: 0.5, fmt: (v) => v.toFixed(2) }] },
+    { label: "Fibre (TP1)", color: "rf", items: [{ id: "theta", label: "Fibre angle", min: 0, max: 20, step: 0.5, value: 10, fmt: (v) => v.toFixed(1) + "°" }, { id: "xf", label: "Fibre position along grating", min: 0, max: 20, step: 0.5, value: 4, fmt: (v) => v.toFixed(1) + " µm" }] },
+    { label: "Grating design (TP2)", color: "ph", items: [{ id: "period", label: "Period Λ", min: 560, max: 700, step: 2, value: 616, fmt: fmtNm }, { id: "etch", label: "Etch depth", min: 20, max: 160, step: 5, value: 70, fmt: fmtNm }, { id: "ff", label: "Fill factor", min: 0.2, max: 0.8, step: 0.02, value: 0.5, fmt: (v) => v.toFixed(2) }] },
     { label: "Wafer (A1)", color: "dc", items: [{ id: "box", label: "BOX thickness", min: 0.8, max: 3.2, step: 0.05, value: 2.0, fmt: (v) => v.toFixed(2) + " µm" }] },
   ],
   presets: [
-    { label: "Optimised", set: { lam: 1550, theta: 10, xf: 8, period: 610, etch: 70, ff: 0.5, box: 2.0 } },
+    { label: "Optimised", set: { lam: 1550, theta: 10, xf: 4, period: 616, etch: 70, ff: 0.5, box: 2.0 } },
     { label: "Wrong fibre angle (2°)", set: { theta: 2 } },
-    { label: "BOX 1.6 µm (destructive)", set: { box: 1.6 } },
-    { label: "Fibre misaligned 5 µm", set: { xf: 13 } },
+    { label: "BOX 1.65 µm (destructive)", set: { box: 1.65 } },
+    { label: "Fibre misaligned 5 µm", set: { xf: 9 } },
   ],
   schematic: {
     viewBox: "0 0 900 300",
@@ -128,10 +134,10 @@ const bench = {
     { id: "tp2", tp: 2, s: "tp", d: "ph", dn: "near field", t: "Emission profile vs fibre mode", x: "Exponential emission from the grating and the Gaussian fibre mode. Their overlap is capped near 80 % for a uniform grating; apodised gratings reach 95 %.", eq: "η<sub>ov</sub> = |∫√S(x)·g(x)dx|² / (∫S ∫g²),&nbsp; S ∝ 2αe<sup>−2αx</sup>" },
     { id: "tp3", tp: 3, s: "tp", d: "opt", dn: "spectrum", t: "Coupling efficiency vs wavelength", x: "Peak efficiency and 1 dB bandwidth. The spectrum moves with the period and the fibre angle.", eq: "η(λ) = 0.95·D(λ)·η<sub>ov</sub>·exp[−((θ(λ) − θ<sub>f</sub>)/Δθ)²]", h: "tall" },
     { id: "tp4", tp: 4, s: "tp", d: "dc", dn: "instrument", t: "Power meter", x: "Coupling loss at the laser wavelength.", eq: "IL = −10·log<sub>10</sub>η", kind: "big" },
-    { id: "a1", chip: "BOX", s: "ana", d: "an", dn: "wafer", t: "Directionality vs BOX thickness", x: "Light emitted downward reflects off the substrate and interferes with the upward beam. The BOX thickness sets constructive or destructive interference.", eq: "D ≈ 0.62 + 0.28·cos(4πn<sub>ox</sub>t<sub>BOX</sub>/λ − φ)" },
-    { id: "a2", chip: "Δx", s: "ana", d: "an", dn: "assembly", t: "Fibre alignment tolerance", x: "Coupling vs fibre position along the grating: the ±1 dB window is what packaging must hold.", eq: "η(x<sub>f</sub>) ∝ η<sub>ov</sub>(α, x<sub>f</sub>)" },
+    { id: "a1", chip: "BOX", s: "ana", d: "an", dn: "wafer", t: "Directionality vs BOX thickness", x: "Light emitted downward reflects off the substrate and interferes with the upward beam. The BOX thickness sets constructive or destructive interference.", eq: "D = U/(U + 1 − r²),&nbsp; U = 1 + r² + 2r·cos(4πn<sub>ox</sub>t<sub>BOX</sub>/λ − φ),&nbsp; r = 0.41" },
+    { id: "a2", chip: "Δx", s: "ana", d: "an", dn: "assembly", t: "Fibre alignment tolerance", x: "Coupling vs fibre position along the grating: the 1 dB window is what packaging must hold.", eq: "η(x<sub>f</sub>) ∝ η<sub>ov</sub>(α, x<sub>f</sub>)" },
   ],
-  foot: "Model: average effective index (220 nm slab, 2.85; etched teeth reduced by 3.6×10⁻³ per nm of etch), first-order diffraction into air, leakage α = 0.11 µm⁻¹ × (etch/70 nm)² × 4ff(1−ff), BOX directionality, Gaussian fibre (MFD 10.4 µm). Back-reflection and polarisation are ignored. Illustrative values.",
+  foot: "Model: average effective index (220 nm slab in oxide, 2.85; 2.54 where etched 70 nm), first-order diffraction into air, leakage α = 0.11 µm⁻¹ × (etch/70 nm)² × sin²(π·ff), substrate reflection r = 0.41 with constructive interference at a 1.94 µm BOX, Gaussian fibre (MFD 10.4 µm). Back-reflection and polarisation are ignored. Illustrative values.",
   sim(st) {
     const g = { ...st };
     const R = { c: couple(st.lam / 1000, g) };
@@ -166,7 +172,7 @@ const bench = {
     const pkA = Math.max(...R.al);
     api.plot("a2", { xmin: 0, xmax: 20, ymin: -12, ymax: 0, xlabel: "fibre position (µm)", ylabel: "coupling (dB)", series: [{ x: R.xs, y: R.al, color: C.rf, w: 2.2 }], hlines: [{ y: pkA - 1, color: C.muted, dash: [3, 3], label: "−1 dB" }], points: [{ x: st.xf, y: dB(c.eta), color: C.ink }] });
     const win = R.xs.filter((x2, i) => R.al[i] > pkA - 1);
-    api.ro("a2", [["±1 dB window", win.length ? (win[win.length - 1] - win[0]).toFixed(1) + " µm" : "—"], ["Best position", R.xs[R.al.indexOf(pkA)].toFixed(1) + " µm"]]);
+    api.ro("a2", [["1 dB window (full width)", win.length ? (win[win.length - 1] - win[0]).toFixed(1) + " µm" : "—"], ["Best position", R.xs[R.al.indexOf(pkA)].toFixed(1) + " µm"]]);
   },
 };
 

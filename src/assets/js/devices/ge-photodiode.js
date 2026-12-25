@@ -1,12 +1,12 @@
 // Waveguide-coupled Ge-on-Si vertical PIN photodiode (1310/1550 nm).
-import { buildGrid, solvePoisson, depletedSpans, interp, visDensity, fSI, f, MAT, eps0 } from "../lib/physics.js";
+import { buildGrid, solvePoisson, interp, visDensity, fSI, f, MAT, eps0 } from "../lib/physics.js";
 import { map, linspace } from "../lib/plot.js";
 
 const PI = Math.PI;
 // ---------- optical and electrical model ----------
 // absorption of tensile-strained Ge-on-Si: direct edge at 0.78 eV (≈1590 nm) plus a weak indirect tail
 const alphaGe = (lamNm) => { const E = 1239.84 / lamNm; return 18400 * Math.sqrt(Math.max(E - 0.78, 0)) + 60 * Math.max(0, (E - 0.66) / 0.12); };
-const GAMMA = 0.35, WI = 0.4; // mode overlap with Ge, intrinsic thickness (µm)
+const GAMMA = 0.35, WI = 0.4, WGE = 3; // mode overlap with Ge, intrinsic thickness and Ge width (µm)
 function optics(st) {
   const a = alphaGe(st.lam);
   const eta = 0.9 * (1 - Math.exp(-GAMMA * a * st.L * 1e-4)); // 0.9: coupling into the PD section
@@ -21,7 +21,7 @@ function bandwidth(VR, L) {
   const E = Math.max(VR + 0.45, 0.05) / (WI * 1e-4);            // V/cm across the i-Ge
   const ve = 6e6 * E / (E + 2e3), vh = 6e6 * E / (E + 8e3);       // cm/s (holes saturate later)
   const ftr = (0.45 * 2 / (1 / ve + 1 / vh)) / (WI * 1e-4) / 1e9; // GHz
-  const C = (16 * eps0 * L * 1e-4 * 0.8e-4) / (WI * 1e-4) + 8e-15;
+  const C = (16 * eps0 * L * 1e-4 * WGE * 1e-4) / (WI * 1e-4) + 8e-15;
   const frc = 1 / (2 * PI * 80 * C) / 1e9;
   return { ftr, frc, f3: 1 / Math.sqrt(1 / (ftr * ftr) + 1 / (frc * frc)), C };
 }
@@ -36,6 +36,9 @@ function vertical(VR) {
   ]);
   return { g, s: solvePoisson(g, { left: { type: "ohmic", V: VR }, right: { type: "ohmic", V: 0 } }) };
 }
+// The i-Ge is swept clear of carriers when the field exceeds 2 kV/cm all the way across. (Counting carriers against the 10¹⁵ cm⁻³
+// background would miss it: carriers spill in from the contacts.) Forward bias flattens the bands in the middle first.
+const isSwept = (s) => { for (let i = 0; i < s.x.length; i++) if (s.x[i] > TN + 5 && s.x[i] < TN + TI - 5 && s.E[i] < 2e3) return false; return true; };
 const D2Y = (d) => (d <= TN ? 15 + 7 * d / TN : d <= TN + TI ? 22 + 23 * (d - TN) / TI : 45 + 15 * (d - TN - TI) / TP);
 
 const atomic = {
@@ -50,7 +53,7 @@ const atomic = {
   ],
   look: [
     "Look at the bands: germanium's gap (0.66 eV) is much smaller than silicon's (1.12 eV). Photons at 1550 nm (0.80 eV) pass through silicon but are absorbed in Ge.",
-    "Even at 0 V the intrinsic Ge is fully depleted by the built-in field, so carriers are still collected. Forward-bias it and the field collapses.",
+    "Even at 0 V the built-in field (about 10⁴ V/cm) reaches across the whole intrinsic Ge, so carriers are still collected. Forward-bias it and the field collapses.",
     "Switch to 1610 nm: the photon energy drops below Ge's direct gap and generation almost stops.",
     "Lens on the i-Ge: an intrinsic crystal, but every photon creates a free electron and a hole.",
   ],
@@ -60,14 +63,13 @@ const atomic = {
     const dev = { ...st, L: 15 }; // the atomic view shows a 15 µm long diode
     const V = vertical(st.VR), o = optics(dev);
     const Iph = o.R * st.P * 1e-3;
-    return { V, o, Iph, I: iv(-st.VR, dev, Iph), bw: bandwidth(Math.max(st.VR, 0), 15), spans: depletedSpans(V.g, V.s, 0.5) };
+    return { V, o, Iph, I: iv(-st.VR, dev, Iph), bw: bandwidth(Math.max(st.VR, 0), 15), swept: isSwept(V.s) };
   },
   scene(S, st) {
     const gen = st.P > 0 ? Math.min(1, 0.25 + 0.75 * S.o.eta) * Math.min(1, st.P / 1.2) : 0;
     const coll = collection(-st.VR);
     const v = 30 * coll;
     const dark = 0.03;
-    const span = S.spans.find((s) => s[0] < TN + 10) || [TN, TN + TI];
     return {
       regions: [
         { x: 0, y: 0, w: 200, h: 60, mat: "clad" },
@@ -78,7 +80,7 @@ const atomic = {
         { x: 85, y: 3, w: 30, h: 12, mat: "metal" }, { x: 16, y: 18, w: 12, h: 27, mat: "metal" }, { x: 172, y: 18, w: 12, h: 27, mat: "metal" },
       ],
       glows: st.P > 0 ? [{ cx: 100, cy: 49, rx: 46, ry: 9, color: "opt", a: 0.2 + 0.4 * Math.min(1, st.P) }] : [],
-      depl: [{ x: 60, y: D2Y(span[0]), w: 80, h: Math.max(1, D2Y(span[1]) - D2Y(span[0])) }],
+      depl: S.swept ? [{ x: 60, y: D2Y(TN), w: 80, h: D2Y(TN + TI) - D2Y(TN) }] : [],
       ions: [],
       zones: [
         { id: "ph", type: "ph", x: 55, y: 46, w: 90, h: 12, dens: st.P > 0 ? Math.min(0.9, 0.3 + 0.4 * st.P) : 0, jit: 0.5, px: 60 },
@@ -153,23 +155,24 @@ const bench = {
     { id: "a1", chip: "f–V", s: "ana", d: "an", dn: "speed", t: "Bandwidth vs bias", x: "Transit time across the i-Ge (holes are the slow carrier) and RC charging. More bias = faster carriers until velocity saturates.", eq: "f<sub>tr</sub> ≈ 0.45·v̄/W<sub>i</sub>,&nbsp; f<sub>RC</sub> = 1/(2π(R<sub>L</sub>+R<sub>s</sub>)C),&nbsp; C = ε<sub>Ge</sub>A/W<sub>i</sub>" },
     { id: "a2", chip: "η–L", s: "ana", d: "an", dn: "trade-off", t: "Length: efficiency vs capacitance", x: "A longer Ge section absorbs more light but adds capacitance. The marker is the current length.", eq: "η(L) = 0.9(1 − e<sup>−ΓαL</sup>),&nbsp; C ∝ L" },
   ],
-  foot: "Model: strained Ge-on-Si absorption (direct edge 0.78 eV), mode overlap Γ = 0.35, 0.8 µm wide × 0.4 µm intrinsic Ge, saturation velocities 6×10⁶ cm/s, 50 Ω load + 30 Ω series, 8 fF pad; dark current scales with length and bias; receiver noise 2 µA rms. Illustrative values.",
+  foot: "Model: strained Ge-on-Si absorption (direct edge 0.78 eV), mode overlap Γ = 0.35, 3 µm wide × 0.4 µm thick intrinsic Ge, saturation velocities 6×10⁶ cm/s, 50 Ω load + 30 Ω series, 8 fF pad; dark current scales with length and bias; receiver noise = thermal noise of the 50 Ω load (≈ 4 µA rms). Illustrative values.",
   sim(st) {
     seed = 99;
     const o = optics(st), bw = bandwidth(Math.max(st.VR, 0), st.L);
     const R = { o, bw };
     R.Iph = o.R * st.P * 1e-3 * collection(-st.VR);
-    R.Idark = -iv(-st.VR, st, 0);
+    R.Idark = Math.abs(iv(-st.VR, st, 0));
     const spb = 24, N = BITS.length * spb, dt = 1 / (st.rate * spb); // ns
     const er = Math.pow(10, 0.6), hi = (2 * er) / (er + 1), lo = 2 / (er + 1);
     const t = new Float64Array(N), P = new Float64Array(N), I = new Float64Array(N);
     const tau = 1 / (2 * PI * bw.f3 * 1.55); // two cascaded poles ≈ f3
     const a = 1 - Math.exp(-dt / tau);
+    const sigma = Math.sqrt((4 * 1.380649e-23 * 300 * bw.f3 * 1e9) / 50) * 1e6; // thermal noise of the 50 Ω load over f₃dB, µA rms (≈ 4)
     let y1 = 0, y2 = 0;
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) {
       t[i] = i * dt; P[i] = st.P * (BITS[Math.floor(i / spb)] ? hi : lo);
       y1 += (o.R * P[i] * collection(-st.VR) - y1) * a; y2 += (y1 - y2) * a;
-      I[i] = y2 * 1000 + (pass ? 2 * gauss() : 0); // ℛ[A/W]·P[mW] = mA → µA, plus 2 µA rms receiver noise
+      I[i] = y2 * 1000 + (pass ? sigma * gauss() : 0); // ℛ[A/W]·P[mW] = mA → µA, plus receiver noise
     }
     Object.assign(R, { t, P, I, spb, N });
     // eye
