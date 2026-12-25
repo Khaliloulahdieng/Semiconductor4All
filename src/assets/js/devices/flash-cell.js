@@ -94,10 +94,10 @@ const atomic = {
         ...(st.nFG < 0 ? [{ id: "fgh", type: "h", x: 53, y: 39, w: 54, h: 11, dens: Math.min(1, -st.nFG / 1000) }] : []),
       ],
       depl: ch < 0.3 && S.VFG > -0.2 ? [{ x: 52, y: 56, w: 56, h: 10 }] : [],
-      arrows: tun > 0 ? [{ x1: 112, y1: up ? 57 : 49, x2: 112, y2: up ? 47 : 59, color: "e", label: up ? "FN tunnelling: program" : "FN tunnelling: erase" }] : [],
+      arrows: tun > 0 ? [{ x1: 112, y1: up ? 57 : 49, x2: 112, y2: up ? 47 : 59, color: "e" }] : [],
       labels: [
         { x: 80, y: 22, text: "control gate", size: 10 }, { x: 80, y: 44.5, text: "floating gate", size: 10 },
-        { x: 26, y: 35, text: "ONO", size: 10, color: "muted" }, { x: 30, y: 62.5, text: "n⁺ source", size: 10 }, { x: 130, y: 62.5, text: "n⁺ drain", size: 10 },
+        { x: 62, y: 35.5, text: "ONO", size: 9, color: "muted" }, ...(tun > 0 ? [{ x: 114, y: 51.5, text: up ? "FN tunnelling: program" : "FN tunnelling: erase", size: 10, color: "e", align: "left" }] : []), { x: 30, y: 62.5, text: "n⁺ source", size: 10 }, { x: 130, y: 62.5, text: "n⁺ drain", size: 10 },
         { x: 30, y: 90, text: "p-well", size: 10, color: "muted" },
       ],
       terminals: [{ x: 80, y: 5, text: `CG ${f(st.VCG, 1)} V` }, { x: 136, y: 92, text: `FG ${f(S.VFG, 2)} V` }],
@@ -167,7 +167,7 @@ const bench = {
   <rect class="bx" x="420" y="126" width="180" height="8" fill="var(--m-ox)"/>
   <rect class="dev fgbox" x="430" y="138" width="160" height="26" rx="3"/><text class="lb fgtxt" x="510" y="156" text-anchor="middle">floating gate</text>
   <rect class="bx" x="420" y="168" width="180" height="6" fill="var(--m-ox)"/>
-  <rect class="bx" x="380" y="178" width="260" height="40" fill="var(--m-p)"/><text class="sub" x="510" y="203" text-anchor="middle">p-well (channel)</text>
+  <rect class="bx" x="380" y="178" width="260" height="40" fill="var(--m-p)"/><text class="sub" x="580" y="203" text-anchor="middle">p-well (channel)</text>
   <path class="w" d="M380,198 H350 V270 M640,198 H680 V140 H740"/>
   <rect class="bx" x="740" y="112" width="140" height="56" rx="5"/><text class="lb" x="810" y="136" text-anchor="middle">Drain SMU</text><text class="sub" x="810" y="155" text-anchor="middle">0 V / 0.5 V read</text>
   <path class="w" d="M335,270 H365 M342,276 H358"/><text class="sub" x="370" y="274">source, well = 0 V</text>`,
@@ -179,8 +179,8 @@ const bench = {
     { id: "tp2", tp: 2, s: "op", d: "th", dn: "oxide", t: "Tunnel oxide: field and FN current", x: "Top: oxide field. Bottom: Fowler–Nordheim current density. As electrons accumulate, the field drops toward ≈ 10 MV/cm and the current collapses exponentially.", eq: "J<sub>FN</sub> = A·E²·e<sup>−B/E</sup>,&nbsp; B = 6.83×10⁷·(m<sub>ox</sub>/m<sub>0</sub>)<sup>½</sup>·φ<sub>B</sub><sup>3/2</sup> ≈ 2.5×10⁸ V/cm<br>E = (V<sub>FG</sub> − V<sub>FB</sub> − ψ<sub>s</sub>)/t<sub>ox</sub>", kind: "dual" },
     { id: "tp3", tp: 3, s: "op", d: "ok", dn: "charge", t: "Floating gate: stored charge and V_t", x: "Electrons on the floating gate and the threshold voltage seen from the control gate. Dashed: program-verify and erase-verify levels.", eq: "dn/dt = J<sub>FN</sub>·A<sub>tun</sub>/q,&nbsp; ΔV<sub>t</sub> = −Q<sub>FG</sub>/(α<sub>G</sub>C<sub>T</sub>) = n·q/C<sub>CG</sub>" },
     { id: "tp4", tp: 4, s: "rd", d: "rf", dn: "read", t: "Read: I_D vs V_CG", x: "The cell before and after this pulse. At the read voltage one conducts (\"1\"), the other does not (\"0\").", eq: "I<sub>read</sub> &gt; I<sub>sense</sub> ⇒ \"1\" (erased),&nbsp; V<sub>t,ers</sub> &lt; V<sub>read</sub> &lt; V<sub>t,pgm</sub>" },
-    { id: "a1", chip: "J–E", s: "rd", d: "an", dn: "physics", t: "Fowler–Nordheim characteristic", x: "Tunnel current vs oxide field: more than 40 orders of magnitude between read (~2 MV/cm) and program (10–13 MV/cm). That non-linearity is why the bit survives reading; what leaks in practice goes through oxide defects.", eq: "ln(J/E²) = ln A − B/E: a straight line on a Fowler–Nordheim plot" },
-    { id: "a2", chip: "RET", s: "rd", d: "an", dn: "retention", t: "Retention bake", x: "A programmed cell: slow charge loss through oxide defects, accelerated by temperature (Arrhenius, E_a = 1.1 eV). Specification: 10 years at 85 °C.", eq: "n(t) = n<sub>0</sub>·exp[−(t/τ)<sup>½</sup>],&nbsp; τ = τ<sub>0</sub>e<sup>E<sub>a</sub>/kT</sup>" },
+    { id: "a1", chip: "J–E", s: "rd", d: "an", dn: "physics", t: "Fowler–Nordheim characteristic", x: "Tunnel current vs oxide field: more than 40 orders of magnitude between read (~2 MV/cm) and program or erase (10–14 MV/cm). That non-linearity is why the bit survives reading; what leaks in practice goes through oxide defects.", eq: "ln(J/E²) = ln A − B/E: a straight line on a Fowler–Nordheim plot" },
+    { id: "a2", chip: "RET", s: "rd", d: "an", dn: "retention", t: "Retention bake", x: "A programmed cell: slow charge loss through oxide defects, accelerated by temperature (Arrhenius, E_a = 1.1 eV). The model loses 10 % of the charge in 10 years at 85 °C.", eq: "n(t) = n<sub>0</sub>·exp[−(t/τ)<sup>½</sup>],&nbsp; τ = τ<sub>0</sub>e<sup>E<sub>a</sub>/kT</sup>" },
   ],
   foot: "Model: floating gate with C_T = 90 aF, coupling 0.6, tunnelling area 8×10⁻¹¹ cm² through 8 nm SiO₂ (φ_B = 3.2 eV, m_ox = 0.42 m₀; a cell of the 90 nm generation), surface potential from accumulation to inversion, read current from an EKV channel. Retention: stretched-exponential loss, E_a = 1.1 eV, calibrated to 10 % loss after 10 years at 85 °C. Illustrative values.",
   sim(st) {
@@ -218,17 +218,17 @@ const bench = {
     api.ro("tp2", [["E at cursor", (Math.abs(T.E[cur]) / 1e6).toFixed(2) + " MV/cm"], ["J at cursor", T.J[cur].toExponential(1) + " A/cm²"], ["Electrons/s", (T.J[cur] * AREA / q).toExponential(1)]]);
     api.plot("tp3", { xlog: true, xmin: 1e-9, xmax: T.tEnd, ymin: -4, ymax: 8, xlabel: "time (s)", ylabel: "V_t from CG (V)", series: [{ x: T.t, y: T.vt, color: C.ok, w: 2.2 }], hlines: [{ y: 4, color: C.muted, dash: [3, 3], label: "program verify" }, { y: 0, color: C.muted, dash: [2, 3], label: "erase verify" }], cursor: tc });
     api.ro("tp3", [["Electrons at cursor", f(T.n[cur], 0)], ["V_t at cursor", f(T.vt[cur], 2) + " V"], ["ΔV_t per 100 e⁻", ((100 * q) / (AG * CT)).toFixed(2) + " V"]]);
-    api.plot("tp4", { xmin: -4, xmax: 8, ylog: true, ymin: 1e-12, ymax: 1e-4, xlabel: "V_CG (V)", ylabel: "I_D (A)", legend: true,
+    api.plot("tp4", { xmin: -4, xmax: 8, ylog: true, ymin: 1e-12, ymax: 1e-2, xlabel: "V_CG (V)", ylabel: "I_D (A)", legend: true,
       series: [{ x: R.vg, y: R.idE, color: C.ok, w: 2, label: "before pulse" }, { x: R.vg, y: R.idP, color: C.rf, w: 2.2, label: "after pulse" }],
-      vlines: [{ x: st.Vread, color: C.ink, dash: [3, 3], label: "V_read" }], hlines: [{ y: 1e-7, color: C.muted, dash: [2, 3], label: "sense level" }] });
+      vlines: [{ x: st.Vread, color: C.ink, dash: [3, 3] }], labels: [{ x: st.Vread, y: 4e-12, text: " V_read", color: C.ink, align: "left" }], hlines: [{ y: 1e-7, color: C.muted, dash: [2, 3], label: "sense level" }] });
     const bit = (i) => (i > 1e-7 ? "1 (conducts)" : "0 (off)");
     api.ro("tp4", [["Before the pulse", bit(R.read.before)], ["After the pulse", bit(R.read.now)], ["V_t shift", f(dvt, 2) + " V"]]);
     api.plot("a1", { xmin: 0, xmax: 18, ylog: true, ymin: 1e-14, ymax: 1e4, xlabel: "E (MV/cm)", ylabel: "J (A/cm²)", series: [{ x: map(R.Es, (e) => e / 1e6), y: map(R.Js, (j) => Math.max(j, 1e-20)), color: C.ink, w: 2 }],
-      vbands: [{ x0: 0, x1: 3, color: C.ok, a: 0.12, label: "read" }, { x0: 9, x1: 14, color: C.rf, a: 0.12, label: "program/erase" }], points: [{ x: Math.abs(T.E[cur]) / 1e6, y: Math.max(T.J[cur], 1e-14), color: C.e }] });
+      vbands: [{ x0: 0, x1: 4, color: C.ok, a: 0.12, label: "read" }, { x0: 9, x1: 15, color: C.rf, a: 0.12, label: "program/erase" }], points: [{ x: Math.abs(T.E[cur]) / 1e6, y: Math.max(T.J[cur], 1e-14), color: C.e }] });
     api.ro("a1", [["J at 3 MV/cm", fnJ(3e6).toExponential(0) + " A/cm²"], ["J at 10 MV/cm", fnJ(1e7).toExponential(1) + " A/cm²"]]);
     api.plot("a2", { xlog: true, xmin: 1, xmax: 1e9, ymin: 0, ymax: 8, xlabel: "time (s)", ylabel: "V_t (V)", legend: true,
       series: [{ x: R.tret, y: R.ret85, color: C.muted, w: 1.2, dash: [3, 3], label: "85 °C" }, { x: R.tret, y: R.ret, color: C.heat, w: 2.2, label: st.Tret + " °C" }],
-      vlines: [{ x: 3.15e8, color: C.ink, dash: [2, 3], label: "10 years" }], hlines: [{ y: st.Vread, color: C.bad, dash: [3, 3], label: "V_read" }] });
+      vlines: [{ x: 3.15e8, color: C.ink, dash: [2, 3] }], labels: [{ x: 2e8, y: 0.6, text: "10 years", color: C.ink, align: "right" }], hlines: [{ y: st.Vread, color: C.bad, dash: [3, 3], label: "V_read" }] });
     const lost = R.ret.findIndex((v) => v < st.Vread);
     api.ro("a2", [["Bit lost after", R.vtStart < st.Vread ? "not programmed" : lost < 0 ? "> 30 years" : fTime(R.tret[lost])], ["Bake", st.Tret + " °C"]]);
   },
