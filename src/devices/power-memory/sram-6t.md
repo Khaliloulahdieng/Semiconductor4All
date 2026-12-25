@@ -27,10 +27,10 @@ Random transistor mismatch shrinks these margins, and they collapse as V_DD drop
 ## Things to look for
 
 - **Atomic physics:** read a 0 and watch electrons flow from ground through both transistors to the bit line; Q rises by about 0.1 V at V_DD = 0.9 V.
-- **Bench:** set the cell ratio to 1: the read bump grows from about 85 to 140 mV and the read margin drops by about a quarter. The nominal cell still reads safely. Now set 0.45 V and 80 mV of mismatch: one lobe of the butterfly shrinks to about 35 mV, less than 10 % of V_DD.
+- **Bench:** set the cell ratio to 1: the read bump grows from about 85 to 140 mV and the read margin drops by about a quarter. The cell still reads safely. Then load the 0.45 V scenario, with 80 mV of mismatch: one lobe of the butterfly shrinks to about 40 mV, less than 10 % of V_DD.
 
 ## Sources
 
 - Z. Guo et al., [Large-Scale SRAM Variability Characterization in 45 nm CMOS](https://people.eecs.berkeley.edu/%7ebora/Journals/2009/JSSC2009-Nov.pdf), IEEE JSSC 44 (2009): read SNM as the largest square, the bit-line write trip voltage, minimum operating voltage.
-- [A 65-nm Reliable 6T CMOS SRAM Cell with Minimum Size Transistors](https://arxiv.org/pdf/2411.18114): usual cell ratio of 1.5 to 2.5, and a ratio of 1 that still reads safely with about 25 % less read margin.
+- [A 65-nm Reliable 6T CMOS SRAM Cell with Minimum Size Transistors](https://arxiv.org/pdf/2411.18114): usual cell ratio of 1.5 to 2.5, and about 25 % less read margin at a ratio of 1, which a lower word-line level during the read can win back.
 - A. Teman, [Digital Integrated Circuits, lecture 6: SRAM](https://www.eng.biu.ac.il/temanad/files/2017/02/06-SRAM-2016.pdf): hold and read SNM, write margin, sizing constraints.
