@@ -15,6 +15,9 @@ test("responsivity stays below the quantum limit qλ/hc", () => {
 
 test("absorption follows strained germanium", () => {
   near(run({ lam: 1310 }).o.a, 7956, 800, "cm⁻¹ at 1310 nm (arXiv:1906.04676)");
+  // about 50 cm⁻¹ and 0.087 A/W at 1600 nm, 300 K (PMC12113715)
+  near(run({ lam: 1600 }).o.a, 50, 25, "cm⁻¹ at 1600 nm");
+  assert.ok(run({ lam: 1600 }).o.R < 0.1);
   assert.ok(run({ lam: 1550 }).o.a > 10 * run({ lam: 1610 }).o.a, "collapses past the direct edge (0.768 to 0.80 eV)");
 });
 

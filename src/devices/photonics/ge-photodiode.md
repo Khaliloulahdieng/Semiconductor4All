@@ -23,12 +23,13 @@ Here η<sub>c</sub> = 0.9 is the light coupled into the Ge section. A thinner in
 ## Things to look for
 
 - **Atomic physics:** compare the Ge and Si band gaps on the band diagram, and watch photogenerated electrons drift up and holes drift down.
-- **Bench:** move the wavelength past 1590 nm and watch responsivity fall off the band edge; push the data rate to 100 Gb/s with a 50 µm long diode and watch the eye close down: its capacitance halves the bandwidth.
+- **Bench:** move the wavelength past 1590 nm and watch responsivity fall off the band edge; push the data rate to 100 Gb/s with a 50 µm long diode and watch the eye close down: its capacitance cuts the bandwidth from 48 to 29 GHz.
 
 ## Sources
 
 - [Tensile strained epitaxial Ge films on Si(100), Applied Physics Letters 2004](https://www.scilit.com/publications/749ee5f18fcc10fbc72c9b596c1c9af0): 0.21 % strain lowers the direct gap from 0.80 to 0.768 eV and moves the absorption edge to 1610 nm (this model: 0.78 eV, 1590 nm).
-- [Gosciniak and Rasras, plasmonic germanium photodetector](https://arxiv.org/pdf/1906.04676): Ge absorption near 8000 cm⁻¹ at 1310 nm, f<sub>RC</sub> = 1/(2πRC).
+- [Gosciniak and Rasras, plasmonic germanium photodetector](https://arxiv.org/pdf/1906.04676): Ge absorption near 8000 cm⁻¹ at 1310 nm and 920 cm⁻¹ at 1550 nm (this model: 2700 at 1550 nm, because strain has moved the edge), f<sub>RC</sub> = 1/(2πRC).
+- [Low Temperature Characteristics of Ge-on-Si Waveguide Photodetectors](https://pmc.ncbi.nlm.nih.gov/articles/PMC12113715/): absorption falls to about 50 cm⁻¹ at 1600 nm and responsivity from 0.87 to 0.087 A/W between 1550 and 1600 nm at room temperature.
 - [Song, Yuan and Xia, germanium photodetector with an ultra-thin intrinsic layer](https://arxiv.org/pdf/1904.05744): f<sub>tr</sub> = 0.45·v<sub>sat</sub>/W with v<sub>sat</sub> = 6×10⁶ cm/s.
 - [Monolithically Integrated Ge-on-Si Active Photonics](https://doi.org/10.3390/photonics1030162): waveguide photodiodes with 0.75 to 1.1 A/W at 1550 nm and bandwidths of about 40 GHz.
 - [L. He, MSc thesis, University of Washington, 2012](https://digital.lib.washington.edu/researchworks/bitstreams/c8023ec6-7a42-4259-bccb-12ebee607aa3/download): capacitance of about 2.1 fF per µm of length, Ge contact widths of 1 to 4 µm.
