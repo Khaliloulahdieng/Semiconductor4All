@@ -64,3 +64,15 @@ test("regimes: accumulation, depletion, inversion", () => {
   const S = solve({ VG: -1.5 }), i = S.V.s.semi.findIndex((x) => x);
   assert.ok(S.V.s.p[i] > 5 * 2e18, "holes pile up at the surface");
 });
+
+test("the depletion region stays visible under the inversion layer at every doping", () => {
+  // in inversion the depth saturates at √(2ε_Si·2φ_F/(qN_A)): 76 nm at 2×10¹⁷ cm⁻³, 35 nm at 10¹⁸ cm⁻³ (hand values)
+  for (const [Na, W] of [[2e17, 76], [1e18, 35.5]]) for (const VG of [0.5, 1, 1.5]) {
+    near(parseFloat(text(solve({ Na, VG }), { Na, VG }, "Depletion depth")), W, 2.5, `N_A = ${Na}, V_G = ${VG}`);
+  }
+});
+
+test("light doping removes the off-state barrier of a short gate", () => {
+  const peak = (Na) => { const { lat } = solve({ VG: 0, Na }); return Math.max(...[...lat.Ec].filter((_, i) => lat.x[i] > 40 && lat.x[i] < 85)); };
+  assert.ok(peak(2e18) > 0.15 && peak(2e17) < 0);
+});

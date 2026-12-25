@@ -3,6 +3,8 @@ import { buildGrid, solvePoisson, depletedSpans, ekvId, lateralChannel, interp, 
 import { linspace, map } from "../lib/plot.js";
 
 const TOX = 2.0, COX = (3.9 * eps0) / (TOX * 1e-7), ES = MAT.Si.eps * eps0;
+// depletion region under the gate; an inversion layer (thicker at low doping) may sit between it and the oxide
+const gateSpan = (spans) => spans.find((s) => s[0] < TOX + 10);
 const fmtV = (v) => f(v, 2) + " V";
 const fmtN = (v) => (v / 1e17).toFixed(0) + "×10¹⁷ cm⁻³";
 
@@ -39,12 +41,12 @@ const atomic = {
   ],
   presets: [
     { label: "Accumulation (−1.5 V)", set: { VG: -1.5, VD: 0 } }, { label: "Depletion (0.1 V)", set: { VG: 0.1, VD: 0 } },
-    { label: "Inversion (1.2 V)", set: { VG: 1.2, VD: 0.05 } }, { label: "Body effect: V_SB = 1.5 V", set: { VG: 0.6, VSB: 1.5 } },
+    { label: "Inversion (1.2 V)", set: { VG: 1.2, VD: 0.04 } }, { label: "Body effect: V_SB = 1.5 V", set: { VG: 0.6, VSB: 1.5 } },
   ],
   look: [
     "Sweep V_G from −1.5 V upward on the vertical cut: holes pile up at the surface (accumulation), then disappear leaving acceptor ions (depletion), then electrons appear once the surface band bending reaches about 2φ_F (inversion).",
     "Raise V_SB: the depletion region gets deeper and more gate voltage is needed to invert, which is the body effect.",
-    "Lower the doping to 2×10¹⁷ cm⁻³ and look at the channel cut: the depletion region gets deeper, the drain reaches further under the gate, and the barrier drops (short-channel effect).",
+    "Set V_G to 0 V, then lower the doping to 2×10¹⁷ cm⁻³ and look at the channel cut: the depletion region gets about four times deeper, the source and drain reach further under the gate, and the barrier that kept the device off disappears (lower V_t and short-channel effect).",
   ],
   world: { w: 160, h: 100 }, aspect: "8/5", lensAt: [80, 44],
   cuts: [{ id: "vert", label: "Vertical (gate → substrate)", a: [80, 28], b: [80, 99] }, { id: "lat", label: "Along the channel (S → D)", a: [12, 41], b: [148, 41] }],
@@ -54,7 +56,7 @@ const atomic = {
     return { V, p, vtL: vtLong(st.Na, st.VSB).Vt, id: Id(st.VG, st.VD, p), lat: lateralChannel({ Ecch: V.EcS, VD: st.VD, LS: 40, LG: 45, LD: 40, lam: p.lam }) };
   },
   scene(S, st) {
-    const sp = S.V.spans.find((s) => s[0] < TOX + 3) || [TOX, TOX];
+    const sp = gateSpan(S.V.spans) || [TOX, TOX];
     const dep = Math.min(55, Math.max(0, (sp[1] - TOX) / 2.2)); // nm → world units below the surface
     const inv = visDensity(S.V.ns / 3e-7, 14, 19.5);
     const acc = st.VG < S.p.Vfb;
@@ -88,7 +90,7 @@ const atomic = {
     return { ...S.lat, regions: [{ x0: 0, x1: 40, label: "source" }, { x0: 40, x1: 85, label: "channel (L = 45 nm)" }, { x0: 85, x1: 125, label: "drain" }], xlabel: "position along surface (nm)" };
   },
   readouts(S, st) {
-    const sp = S.V.spans.find((s) => s[0] < TOX + 3);
+    const sp = gateSpan(S.V.spans);
     return [["Regime", st.VG < S.p.Vfb ? "accumulation" : st.VG >= S.vtL ? "inversion" : "depletion"], ["Depletion depth", sp ? (sp[1] - TOX).toFixed(1) + " nm" : "—"],
       ["Inversion electrons", S.V.ns.toExponential(1) + " cm⁻²"], ["V_t (long channel)", f(S.vtL, 3) + " V"], ["2φ_F", (2 * S.p.phiF).toFixed(3) + " V"]];
   },
@@ -96,7 +98,7 @@ const atomic = {
 };
 
 // ---------- bench ----------
-const VGs = linspace(-0.3, 1.4, 120);
+const VGs = linspace(-0.3, 1.4, 120), VG_FAM = [0.4, 0.6, 0.8, 1.0, 1.2, 1.4];
 const bench = {
   intro: "A four-terminal measurement: gate, drain, source and the substrate (body). The body terminal is what makes a bulk transistor different from FD-SOI: it shifts V_t through the depletion charge.",
   controls: [
@@ -129,7 +131,7 @@ const bench = {
     { id: "tp1", tp: 1, s: "tp", d: "ph", dn: "transfer", t: "Gate sweep: I_D vs V_G", x: "Grey: V_SB = 0, 0.75 and 1.5 V. Reverse body bias shifts the curve right (higher V_t). On a long gate the slope also gets slightly steeper, because the depletion capacitance falls.", eq: "V<sub>t</sub> = V<sub>FB</sub> + 2φ<sub>F</sub> + γ<span class=\"rt\">√</span><span class=\"rad\">2φ<sub>F</sub> + V<sub>SB</sub></span>,&nbsp; γ = <span class=\"rt\">√</span><span class=\"rad\">2qε<sub>Si</sub>N<sub>A</sub></span>/C<sub>ox</sub>", h: "tall" },
     { id: "tp2", tp: 2, s: "tp", d: "rf", dn: "output", t: "Drain SMU: I_D vs V_D", x: "Output curves for V_G = 0.4 … 1.4 V (W = 1 µm). Short channels show a steeper saturation slope (channel-length modulation and DIBL).", eq: "I<sub>D,sat</sub> ≈ (β/2n)(V<sub>G</sub> − V<sub>t</sub>)²(1 + λV<sub>D</sub>)", h: "tall" },
     { id: "tp3", tp: 3, s: "tp", d: "dc", dn: "body effect", t: "Body: V_t vs V_SB", x: "Square-root dependence: more reverse body bias, more depletion charge to support before inversion. Three dopings shown; marker = current.", eq: "∂V<sub>t</sub>/∂V<sub>SB</sub> = γ/(2<span class=\"rt\">√</span><span class=\"rad\">2φ<sub>F</sub> + V<sub>SB</sub></span>) = n − 1" },
-    { id: "tp4", tp: 4, s: "tp", d: "ph", dn: "channel", t: "Channel: source barrier along the surface", x: "Conduction band from source to drain at threshold. Dashed: V_D = 0.05 V; solid: the set V_D. The drop of the barrier peak is DIBL.", eq: "E<sub>c</sub>(x): natural-length solution, λ = <span class=\"rt\">√</span><span class=\"rad\">(ε<sub>Si</sub>/ε<sub>ox</sub>)t<sub>ox</sub>W<sub>dep</sub></span>" },
+    { id: "tp4", tp: 4, s: "tp", d: "ph", dn: "channel", t: "Channel: source barrier along the surface", x: "Conduction band from source to drain at threshold. Dashed: V_D = 0.05 V; solid: the set V_D. The drain pulls the barrier peak down: this is the origin of DIBL.", eq: "E<sub>c</sub>(x): natural-length solution, λ = <span class=\"rt\">√</span><span class=\"rad\">(ε<sub>Si</sub>/ε<sub>ox</sub>)t<sub>ox</sub>W<sub>dep</sub></span>" },
     { id: "a1", chip: "V_t(L)", s: "ana", d: "an", dn: "roll-off", t: "Threshold roll-off vs gate length", x: "Shorter gates lose V_t as source and drain depletion share the channel charge. More doping shortens λ and pushes the cliff to smaller L, at the price of mobility and junction leakage.", eq: "ΔV<sub>t</sub> ≈ −DIBL·(V<sub>D</sub> + 0.4 V),&nbsp; DIBL ≈ 0.9·e<sup>−L/2λ</sup>" },
   ],
   foot: "Model: long-channel V_t from the depletion approximation (n⁺ poly, 2 nm oxide), body factor n = 1 + γ/(2√(2φ_F+V_SB)), short-channel terms from the natural length λ; EKV current with µ_eff = 300 cm²/V·s, W = 1 µm, θ = 1.2 V⁻¹. Velocity saturation is not modelled, so currents of the shortest gates are too high. Illustrative values.",
@@ -139,7 +141,7 @@ const bench = {
     R.idg = map(VGs, (v) => Id(v, st.VD, p));
     R.cmp = [0, 0.75, 1.5].map((vsb) => map(VGs, (v) => Id(v, st.VD, params({ ...st, VSB: vsb }))));
     R.vds = linspace(0, 1.4, 113);
-    R.fam = [0.4, 0.6, 0.8, 1.0, 1.2, 1.4].map((vg) => map(R.vds, (vd) => Id(vg, vd, p)));
+    R.fam = VG_FAM.map((vg) => map(R.vds, (vd) => Id(vg, vd, p)));
     R.cur = map(R.vds, (vd) => Id(st.VG, vd, p));
     R.vsb = linspace(0, 2, 41);
     R.body = [3e17, 1e18, 3e18].map((Na) => map(R.vsb, (v) => vtLong(Na, v).Vt));
@@ -155,17 +157,17 @@ const bench = {
     const { st, C } = api, p = R.p;
     api.status([["I_D", fSI(R.id, "A"), ""], ["V_t", f(p.Vt - p.dibl * st.VD, 3) + " V", ""], ["SS", R.ss.toFixed(1) + " mV/dec", R.ss > 100 ? "warn" : ""],
       ["DIBL", (p.dibl * 1000).toFixed(0) + " mV/V", p.dibl > 0.15 ? "warn" : "good"], ["Body factor γ", p.gamma.toFixed(3) + " V^½", ""], ["λ", p.lam.toFixed(1) + " nm", ""]]);
-    api.plot("tp1", { xmin: -0.3, xmax: 1.4, ylog: true, ymin: 1e-13, ymax: 1e-2, xlabel: "V_G (V)", ylabel: "I_D (A)", series: [...R.cmp.map((y) => ({ x: VGs, y, color: C.muted, w: 1, dash: [3, 3] })), { x: VGs, y: R.idg, color: C.ph, w: 2.2 }], points: [{ x: st.VG, y: Math.max(R.id, 1e-13), color: C.ink }] });
+    api.plot("tp1", { xmin: -0.3, xmax: 1.4, ylog: true, ymin: 1e-13, ymax: 1e-2, xlabel: "V_G (V)", ylabel: "I_D (A)", series: [...R.cmp.map((y, i) => ({ x: VGs, y, color: C.muted, w: 1, dash: [3, 3], label: "V_SB = " + ["0", "0.75", "1.5"][i] + " V" })), { x: VGs, y: R.idg, color: C.ph, w: 2.2, label: "this device" }], points: [{ x: st.VG, y: Math.max(R.id, 1e-13), color: C.ink }] });
     api.eqv("tp1", `V_FB = ${f(p.Vfb, 2)} V, 2φ_F = ${(2 * p.phiF).toFixed(2)} V, γ = ${p.gamma.toFixed(3)} → V_t,long = ${f(vtLong(st.Na, st.VSB).Vt, 3)} V`);
     api.ro("tp1", [["I_D", fSI(R.id, "A")], ["I_off (V_G = 0)", fSI(Id(0, st.VD, p), "A")], ["SS", R.ss.toFixed(1) + " mV/dec"]]);
-    api.plot("tp2", { xmin: 0, xmax: 1.4, ymin: 0, xlabel: "V_D (V)", ylabel: "I_D (mA)", series: [...R.fam.map((y) => ({ x: R.vds, y: map(y, (v) => v * 1e3), color: C.muted, w: 1 })), { x: R.vds, y: map(R.cur, (v) => v * 1e3), color: C.rf, w: 2.2 }], points: [{ x: st.VD, y: R.id * 1e3, color: C.ink }] });
+    api.plot("tp2", { xmin: 0, xmax: 1.4, ymin: 0, xlabel: "V_D (V)", ylabel: "I_D (mA)", series: [...R.fam.map((y, i) => ({ x: R.vds, y: map(y, (v) => v * 1e3), color: C.muted, w: 1, label: "V_G = " + VG_FAM[i] + " V" })), { x: R.vds, y: map(R.cur, (v) => v * 1e3), color: C.rf, w: 2.2, label: "set V_G" }], points: [{ x: st.VD, y: R.id * 1e3, color: C.ink }] });
     api.ro("tp2", [["I_D", fSI(R.id, "A")], ["λ (CLM)", p.lambda.toFixed(2) + " V⁻¹"]]);
     api.plot("tp3", { xmin: 0, xmax: 2, xlabel: "V_SB (V)", ylabel: "V_t,long (V)", legend: true, series: R.body.map((y, i) => ({ x: R.vsb, y, color: [C.ok, C.dc, C.bad][i], w: 1.8, label: ["3×10¹⁷", "10¹⁸", "3×10¹⁸"][i] })), points: [{ x: st.VSB, y: vtLong(st.Na, st.VSB).Vt, color: C.ink }] });
     api.ro("tp3", [["V_t,long", f(vtLong(st.Na, st.VSB).Vt, 3) + " V"], ["Body factor n", p.nB.toFixed(3)], ["Depletion depth", p.Wd.toFixed(1) + " nm"]]);
-    api.plot("tp4", { xmin: 0, xmax: 60 + st.L, xlabel: "x (nm)", ylabel: "E_c (eV)", series: [{ x: R.bar0.x, y: R.bar0.Ec, color: C.muted, w: 1.4, dash: [4, 3] }, { x: R.bar.x, y: R.bar.Ec, color: C.ph, w: 2.2 }], vbands: [{ x0: 30, x1: 30 + st.L, color: C.edge, a: 0.12, label: "gate" }] });
+    api.plot("tp4", { xmin: 0, xmax: 60 + st.L, xlabel: "x (nm)", ylabel: "E_c (eV)", series: [{ x: R.bar0.x, y: R.bar0.Ec, color: C.muted, w: 1.4, dash: [4, 3], label: "V_D = 0.05 V" }, { x: R.bar.x, y: R.bar.Ec, color: C.ph, w: 2.2, label: "set V_D" }], vbands: [{ x0: 30, x1: 30 + st.L, color: C.edge, a: 0.12, label: "gate" }] });
     const pk = (a) => Math.max(...a.Ec);
     api.ro("tp4", [["Barrier drop", ((pk(R.bar0) - pk(R.bar)) * 1000).toFixed(0) + " meV"], ["L/2λ", (st.L / (2 * p.lam)).toFixed(2)]]);
-    api.plot("a1", { xmin: 25, xmax: 250, xlabel: "L (nm)", ylabel: "V_t (V)", legend: true, series: R.roll.map((y, i) => ({ x: R.Ls, y, color: [C.ok, C.dc, C.bad][i], w: 1.8, label: ["3×10¹⁷", "10¹⁸", "3×10¹⁸"][i] })), points: [{ x: st.L, y: p.Vt - p.dibl * st.VD, color: C.ink, label: "this device" }] });
+    api.plot("a1", { xmin: 25, xmax: 250, ymax: Math.max(...R.roll.flatMap((y) => [...y])) + 0.25, xlabel: "L (nm)", ylabel: "V_t (V)", legend: true, series: R.roll.map((y, i) => ({ x: R.Ls, y, color: [C.ok, C.dc, C.bad][i], w: 1.8, label: ["3×10¹⁷", "10¹⁸", "3×10¹⁸"][i] })), points: [{ x: st.L, y: p.Vt - p.dibl * st.VD, color: C.ink, label: "this device" }] });
     api.ro("a1", [["V_t at L", f(p.Vt - p.dibl * st.VD, 3) + " V"], ["Roll-off", f(-ROLL * Math.exp(-st.L / (2 * p.lam)) * 1000, 0) + " mV"]]);
   },
 };
