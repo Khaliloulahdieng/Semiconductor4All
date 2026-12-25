@@ -1,26 +1,37 @@
 // Floating-gate flash memory cell (NAND-style): FN tunnelling program/erase, read and retention.
-import { buildGrid, solvePoisson, interp, visDensity, ekvId, fSI, f, q, kB } from "../lib/physics.js";
+import { buildGrid, solvePoisson, interp, visDensity, ekvId, fSI, f, q, kB, eps0, MAT, Ut300, builtIn } from "../lib/physics.js";
 import { map, linspace, logspace } from "../lib/plot.js";
 
 // ---------- cell model ----------
-const TOX = 7;               // tunnel oxide, nm
+const TOX = 8;               // tunnel oxide, nm
 const CT = 9e-17;            // total floating-gate capacitance, F
-const AG = 0.65;             // control-gate coupling ratio
-const VT_FG = 0.6;           // threshold seen from the floating gate, V
-const AREA = 2e-11;          // tunnelling area, cm²
-const FN_A = 4.8e-7, FN_B = 3.9e8; // Fowler–Nordheim constants for a 3.2 eV barrier (A/V², V/cm)
+const AG = 0.6;              // control-gate coupling ratio
+const VT_FG = 0.8;           // threshold seen from the floating gate, V
+const AREA = 8e-11;          // tunnelling area, cm² (≈ 90 nm square; its oxide capacitance is the other 40 % of C_T)
+const N_WELL = 5e17;         // cm⁻³
+const PHI_OX = 3.2, M_OX = 0.42; // Si/SiO₂ barrier (eV), electron mass in the oxide (m₀)
+const FN_A = 1.54e-6 / (M_OX * PHI_OX), FN_B = 6.83e7 * Math.sqrt(M_OX) * Math.pow(PHI_OX, 1.5); // Fowler–Nordheim constants (A/V², V/cm)
+const NPGM = 1100;           // electrons of a programmed cell
 const vfg = (VCG, n) => AG * VCG - (n * q) / CT;
 const vtCG = (n) => (VT_FG + (n * q) / CT) / AG;
-const psiS = (V) => 0.9 / (1 + Math.exp(-(V - VT_FG) / 0.15)) - 0.1; // surface potential: accumulation → inversion
-const field = (VCG, n) => (vfg(VCG, n) - psiS(vfg(VCG, n))) / (TOX * 1e-7); // V/cm, > 0 pulls electrons up
+// surface potential ψs(V_FG), accumulation → inversion: V_FG = V_FB + ψs + Q_s(ψs)/C_ox, tabulated once
+const PHI_F = builtIn(N_WELL, N_WELL) / 2, V_FB = 4.05 - (MAT.Si.chi + MAT.Si.Eg - Ut300 * Math.log(MAT.Si.Nv / N_WELL)); // n⁺ floating gate on the p-well
+const PSI = linspace(-0.35, 1.5, 371);
+const PSI_V = map(PSI, (s) => {
+  const U = Ut300, g = (Math.sqrt(2 * q * MAT.Si.eps * eps0 * N_WELL) * TOX * 1e-7) / (3.9 * eps0);
+  const Q = U * Math.exp(-s / U) + s - U + Math.exp((-2 * PHI_F) / U) * (U * Math.exp(s / U) - s - U);
+  return V_FB + s + Math.sign(s) * g * Math.sqrt(Math.max(Q, 0));
+});
+const psiS = (V) => interp(PSI_V, PSI, V);
+const field = (VCG, n) => { const V = vfg(VCG, n); return (V - V_FB - psiS(V)) / (TOX * 1e-7); }; // V/cm, > 0 pulls electrons up
 const fnJ = (E) => { const a = Math.abs(E); return a < 1e6 ? 0 : FN_A * a * a * Math.exp(-FN_B / a); }; // A/cm²
 const rate = (VCG, n) => { const E = field(VCG, n); return Math.sign(E) * fnJ(E) * AREA / q; }; // electrons/s into the FG
 
 // ---------- atomic: Poisson below the floating gate + composite stack ----------
 function below(VFG) {
-  const g = buildGrid([{ mat: "SiO2", t: TOX, dx: 0.25 }, { mat: "Si", t: 120, N: -5e17, dx: 0.8 }]);
+  const g = buildGrid([{ mat: "SiO2", t: TOX, dx: 0.25 }, { mat: "Si", t: 10, N: -N_WELL, dx: 0.1 }, { mat: "Si", t: 110, N: -N_WELL, dx: 0.8 }]);
   const s = solvePoisson(g, { left: { type: "gate", V: VFG, wf: 4.05 }, right: { type: "ohmic", V: 0 } });
-  let ns = 0; for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOX) ns += s.n[i] * (g.x[i] - g.x[i - 1]) * 1e-7;
+  let ns = 0; for (let i = 1; i < g.x.length; i++) if (g.x[i] > TOX) ns += 0.5 * (s.n[i] + s.n[i - 1]) * (g.x[i] - g.x[i - 1]) * 1e-7;
   return { g, s, ns };
 }
 const T_CG = 10, T_ONO = 12, T_FG = 15, X_TOX = T_CG + T_ONO + T_FG;
@@ -41,14 +52,14 @@ const atomic = {
   intro: "A flash cell is a transistor with an extra, electrically isolated gate. Electrons trapped on this floating gate raise the threshold voltage: that is the stored bit. A large control-gate voltage tilts the thin tunnel oxide so steeply that electrons tunnel through it (Fowler–Nordheim). Not to scale.",
   controls: [
     { label: "Control gate", color: "ph", items: [{ id: "VCG", label: "V_CG", min: -20, max: 20, step: 0.5, value: 3, fmt: (v) => f(v, 1) + " V" }] },
-    { label: "Floating gate", color: "e", items: [{ id: "nFG", label: "Stored electrons", min: -300, max: 2000, step: 25, value: 0, fmt: (v) => (v < 0 ? "+" + -v + " holes" : v + " e⁻") }, { type: "note", text: "Negative = over-erased (net positive charge)." }] },
+    { label: "Floating gate", color: "e", items: [{ id: "nFG", label: "Stored electrons", min: -1200, max: 2000, step: 25, value: 0, fmt: (v) => (v < 0 ? "−" + -v + " (net positive)" : v + " e⁻") }, { type: "note", text: "Below zero, more electrons were pulled out than the neutral gate had: an erased NAND cell." }] },
   ],
   presets: [
-    { label: "Erased, read at 3 V", set: { VCG: 3, nFG: 0 } }, { label: "Programmed, read at 3 V", set: { VCG: 3, nFG: 1100 } },
+    { label: "Erased, read at 3 V", set: { VCG: 3, nFG: -500 } }, { label: "Programmed, read at 3 V", set: { VCG: 3, nFG: 1100 } },
     { label: "Programming pulse +18 V", set: { VCG: 18, nFG: 300 } }, { label: "Erase pulse −18 V", set: { VCG: -18, nFG: 1100 } },
   ],
   look: [
-    "Read at V_CG = 3 V: with an empty floating gate the channel inverts (electrons under the tunnel oxide); with 1100 stored electrons it stays off. That on/off difference is the bit.",
+    "Read at V_CG = 3 V: with an erased floating gate the channel inverts (electrons under the tunnel oxide); with 1100 stored electrons it stays off. That on/off difference is the bit.",
     "Apply +18 V on the full-stack cut: the tunnel oxide becomes a thin triangular barrier and electrons tunnel from the channel into the floating gate.",
     "Apply −18 V: the field reverses and electrons leave the floating gate (erase).",
     "At 3 V the oxide barrier is thick and nearly flat: the electrons stay put for years (retention).",
@@ -80,7 +91,7 @@ const atomic = {
         { id: "ch", type: "e", x: 52, y: 56, w: 56, h: 2.5, dens: ch, jit: 0.3 },
         { id: "tun", type: "e", x: 56, y: 51, w: 48, h: 5, dens: tun, vy: up ? -12 : 12, jit: 0.15, px: 40 },
         { id: "sub", type: "h", x: 0, y: 62, w: 160, h: 38, dens: 0.45 },
-        ...(st.nFG < 0 ? [{ id: "fgh", type: "h", x: 53, y: 39, w: 54, h: 11, dens: Math.min(1, -st.nFG / 400) }] : []),
+        ...(st.nFG < 0 ? [{ id: "fgh", type: "h", x: 53, y: 39, w: 54, h: 11, dens: Math.min(1, -st.nFG / 1000) }] : []),
       ],
       depl: ch < 0.3 && S.VFG > -0.2 ? [{ x: 52, y: 56, w: 56, h: 10 }] : [],
       arrows: tun > 0 ? [{ x1: 112, y1: up ? 57 : 49, x2: 112, y2: up ? 47 : 59, color: "e", label: up ? "FN tunnelling: program" : "FN tunnelling: erase" }] : [],
@@ -105,7 +116,7 @@ const atomic = {
     return [["V_FG", f(S.VFG, 2) + " V"], ["Tunnel-oxide field", (S.E / 1e6).toFixed(1) + " MV/cm", Math.abs(S.E) > 1e7 ? "warn" : ""], ["FN current density", S.J > 1e-15 ? S.J.toExponential(1) + " A/cm²" : "≈ 0"],
       ["V_t seen from CG", f(vtCG(st.nFG), 2) + " V"], ["Channel electrons", S.B.ns.toExponential(1) + " cm⁻²"]];
   },
-  foot: "Floating gate as a capacitive node: V_FG = α_G·V_CG + Q_FG/C_T (α_G = 0.65, C_T = 90 aF). Below it: 1D Poisson through a 7 nm tunnel oxide into 5×10¹⁷ p-Si. Full-stack cut assembled from the control gate, a 12 nm (EOT) ONO, the n⁺ poly floating gate and that Poisson solution. Illustrative values.",
+  foot: "Floating gate as a capacitive node: V_FG = α_G·V_CG + Q_FG/C_T (α_G = 0.6, C_T = 90 aF). Below it: 1D Poisson through an 8 nm tunnel oxide into 5×10¹⁷ p-Si. Full-stack cut assembled from the control gate, a 12 nm (EOT) ONO, the n⁺ poly floating gate and that Poisson solution. Illustrative values.",
 };
 
 // ---------- bench ----------
@@ -113,7 +124,8 @@ function transient(st) {
   const tEnd = Math.pow(10, st.lpw);
   const ts = logspace(-9, Math.log10(tEnd), 220);
   const V = st.mode === "pgm" ? st.Vp : -st.Vp;
-  let n = st.mode === "pgm" ? 0 : 1100, tPrev = 0;
+  const n0 = st.mode === "pgm" ? 0 : NPGM; // a neutral cell is programmed, a programmed one erased
+  let n = n0, tPrev = 0;
   const out = { t: ts, n: new Float64Array(ts.length), E: new Float64Array(ts.length), J: new Float64Array(ts.length), vt: new Float64Array(ts.length) };
   for (let i = 0; i < ts.length; i++) {
     const steps = 12, dt = (ts[i] - tPrev) / steps;
@@ -125,8 +137,9 @@ function transient(st) {
     tPrev = ts[i];
     out.n[i] = n; out.E[i] = field(V, n); out.J[i] = fnJ(out.E[i]); out.vt[i] = vtCG(n);
   }
-  return { ...out, V, nEnd: n, tEnd };
+  return { ...out, V, n0, nEnd: n, tEnd };
 }
+const fTime = (s) => (s > 3.15e7 ? (s / 3.15e7).toFixed(1) + " years" : s > 86400 ? (s / 86400).toFixed(1) + " days" : s > 3600 ? (s / 3600).toFixed(1) + " h" : s.toFixed(0) + " s");
 const readId = (VCG, n, VD = 0.5) => ekvId(VCG, VD, { Vt: vtCG(n), n: 1.4 / AG, beta: 4e-5, Ut: 0.0259, theta: 0.3 });
 
 const bench = {
@@ -162,61 +175,62 @@ const bench = {
   tps: [{ n: 1, x: 380, y: 138, label: "control-gate pulse" }, { n: 2, x: 620, y: 171, label: "tunnel oxide" }, { n: 3, x: 510, y: 188, label: "floating-gate charge" }, { n: 4, x: 700, y: 140, label: "read" }],
   sections: [{ k: "op", t: "Program / erase pulse", n: "Time axis is logarithmic: tunnelling is slow at first and self-limits as charge builds up." }, { k: "rd", t: "Reading and keeping the bit", n: "" }],
   cards: [
-    { id: "tp1", tp: 1, s: "op", d: "ph", dn: "pulse", t: "Control-gate pulse", x: "Square pulse on the control gate (log time). The floating gate follows with the coupling ratio, minus its own charge.", eq: "V<sub>FG</sub> = α<sub>G</sub>V<sub>CG</sub> + Q<sub>FG</sub>/C<sub>T</sub>,&nbsp; α<sub>G</sub> = C<sub>ONO</sub>/C<sub>T</sub> = 0.65" },
-    { id: "tp2", tp: 2, s: "op", d: "th", dn: "oxide", t: "Tunnel oxide: field and FN current", x: "Top: oxide field. Bottom: Fowler–Nordheim current density. As electrons accumulate, the field drops and the current collapses exponentially.", eq: "J<sub>FN</sub> = A·E²·e<sup>−B/E</sup>,&nbsp; B = 6.83×10⁷·φ<sub>B</sub><sup>3/2</sup> V/cm,&nbsp; E = (V<sub>FG</sub> − ψ<sub>s</sub>)/t<sub>ox</sub>", kind: "dual" },
+    { id: "tp1", tp: 1, s: "op", d: "ph", dn: "pulse", t: "Control-gate pulse", x: "Square pulse on the control gate (log time). The floating gate follows with the coupling ratio, minus its own charge.", eq: "V<sub>FG</sub> = α<sub>G</sub>V<sub>CG</sub> + Q<sub>FG</sub>/C<sub>T</sub>,&nbsp; α<sub>G</sub> = C<sub>ONO</sub>/C<sub>T</sub> = 0.6" },
+    { id: "tp2", tp: 2, s: "op", d: "th", dn: "oxide", t: "Tunnel oxide: field and FN current", x: "Top: oxide field. Bottom: Fowler–Nordheim current density. As electrons accumulate, the field drops toward ≈ 10 MV/cm and the current collapses exponentially.", eq: "J<sub>FN</sub> = A·E²·e<sup>−B/E</sup>,&nbsp; B = 6.83×10⁷·(m<sub>ox</sub>/m<sub>0</sub>)<sup>½</sup>·φ<sub>B</sub><sup>3/2</sup> ≈ 2.5×10⁸ V/cm<br>E = (V<sub>FG</sub> − V<sub>FB</sub> − ψ<sub>s</sub>)/t<sub>ox</sub>", kind: "dual" },
     { id: "tp3", tp: 3, s: "op", d: "ok", dn: "charge", t: "Floating gate: stored charge and V_t", x: "Electrons on the floating gate and the threshold voltage seen from the control gate. Dashed: program-verify and erase-verify levels.", eq: "dn/dt = J<sub>FN</sub>·A<sub>tun</sub>/q,&nbsp; ΔV<sub>t</sub> = −Q<sub>FG</sub>/(α<sub>G</sub>C<sub>T</sub>) = n·q/C<sub>CG</sub>" },
-    { id: "tp4", tp: 4, s: "rd", d: "rf", dn: "read", t: "Read: I_D vs V_CG", x: "Erased cell (left curve) and the cell after this pulse (right). At the read voltage one conducts (\"1\"), the other does not (\"0\").", eq: "I<sub>read</sub> &gt; I<sub>sense</sub> ⇒ \"1\" (erased),&nbsp; V<sub>t,ers</sub> &lt; V<sub>read</sub> &lt; V<sub>t,pgm</sub>" },
-    { id: "a1", chip: "J–E", s: "rd", d: "an", dn: "physics", t: "Fowler–Nordheim characteristic", x: "Tunnel current vs oxide field: 10 orders of magnitude between read (~2 MV/cm) and program (~15 MV/cm). That non-linearity is why the bit survives reading.", eq: "ln(J/E²) = ln A − B/E: a straight line on a Fowler–Nordheim plot" },
-    { id: "a2", chip: "RET", s: "rd", d: "an", dn: "retention", t: "Retention bake", x: "Slow charge loss through oxide defects, accelerated by temperature (Arrhenius, E_a = 1.1 eV). Specification: 10 years at 85 °C.", eq: "n(t) = n<sub>0</sub>·exp[−(t/τ)<sup>½</sup>],&nbsp; τ = τ<sub>0</sub>e<sup>E<sub>a</sub>/kT</sup>" },
+    { id: "tp4", tp: 4, s: "rd", d: "rf", dn: "read", t: "Read: I_D vs V_CG", x: "The cell before and after this pulse. At the read voltage one conducts (\"1\"), the other does not (\"0\").", eq: "I<sub>read</sub> &gt; I<sub>sense</sub> ⇒ \"1\" (erased),&nbsp; V<sub>t,ers</sub> &lt; V<sub>read</sub> &lt; V<sub>t,pgm</sub>" },
+    { id: "a1", chip: "J–E", s: "rd", d: "an", dn: "physics", t: "Fowler–Nordheim characteristic", x: "Tunnel current vs oxide field: more than 40 orders of magnitude between read (~2 MV/cm) and program (10–13 MV/cm). That non-linearity is why the bit survives reading; what leaks in practice goes through oxide defects.", eq: "ln(J/E²) = ln A − B/E: a straight line on a Fowler–Nordheim plot" },
+    { id: "a2", chip: "RET", s: "rd", d: "an", dn: "retention", t: "Retention bake", x: "A programmed cell: slow charge loss through oxide defects, accelerated by temperature (Arrhenius, E_a = 1.1 eV). Specification: 10 years at 85 °C.", eq: "n(t) = n<sub>0</sub>·exp[−(t/τ)<sup>½</sup>],&nbsp; τ = τ<sub>0</sub>e<sup>E<sub>a</sub>/kT</sup>" },
   ],
-  foot: "Model: floating gate with C_T = 90 aF, coupling 0.65, tunnelling area 2×10⁻¹¹ cm² through 7 nm SiO₂ (φ_B = 3.2 eV), surface potential from accumulation to inversion, read current from an EKV channel. Retention: stretched-exponential loss, E_a = 1.1 eV, calibrated to 10 % loss after 10 years at 85 °C. Illustrative values.",
+  foot: "Model: floating gate with C_T = 90 aF, coupling 0.6, tunnelling area 8×10⁻¹¹ cm² through 8 nm SiO₂ (φ_B = 3.2 eV, m_ox = 0.42 m₀; a cell of the 90 nm generation), surface potential from accumulation to inversion, read current from an EKV channel. Retention: stretched-exponential loss, E_a = 1.1 eV, calibrated to 10 % loss after 10 years at 85 °C. Illustrative values.",
   sim(st) {
     const R = { tr: transient(st) };
-    R.vtErs = vtCG(0); R.vtNow = vtCG(R.tr.nEnd);
-    R.vg = linspace(-2, 7, 181);
-    R.idE = map(R.vg, (v) => readId(v, 0)); R.idP = map(R.vg, (v) => readId(v, R.tr.nEnd)); R.idPg = map(R.vg, (v) => readId(v, 1100));
+    R.vt0 = vtCG(R.tr.n0); R.vtNow = vtCG(R.tr.nEnd);
+    R.vg = linspace(-4, 8, 241);
+    R.idE = map(R.vg, (v) => readId(v, R.tr.n0)); R.idP = map(R.vg, (v) => readId(v, R.tr.nEnd));
     R.Es = linspace(1e6, 1.8e7, 120); R.Js = map(R.Es, fnJ);
     const tau = (Tc) => 9.7e-6 * Math.exp(1.1 / (kB * (Tc + 273.15)));
     R.tret = logspace(0, 9, 120);
-    const n0 = st.mode === "pgm" ? Math.max(R.tr.nEnd, 1) : 1100;
+    const n0 = st.mode === "pgm" ? Math.max(R.tr.nEnd, 1) : NPGM;
+    R.vtStart = vtCG(n0);
     R.ret = map(R.tret, (t) => vtCG(n0 * Math.exp(-Math.sqrt(t / tau(st.Tret)))));
     R.ret85 = map(R.tret, (t) => vtCG(n0 * Math.exp(-Math.sqrt(t / tau(85)))));
-    R.read = { ers: readId(st.Vread, 0), now: readId(st.Vread, R.tr.nEnd) };
+    R.read = { before: readId(st.Vread, R.tr.n0), now: readId(st.Vread, R.tr.nEnd) };
     return R;
   },
   render(R, api) {
     const { st, C } = api, T = R.tr;
     const n = T.t.length, cur = (api.frame * 2) % n, tc = T.t[cur];
-    const dvt = R.vtNow - R.vtErs;
-    const ok = st.mode === "pgm" ? R.vtNow >= 3 : R.vtNow <= 0.9;
+    const dvt = R.vtNow - R.vt0;
+    const ok = st.mode === "pgm" ? R.vtNow >= 4 : R.vtNow <= 0;
     api.status([
-      ["Operation", st.mode === "pgm" ? "Program" : "Erase", ""], ["Electrons on FG", T.nEnd.toFixed(0), ""], ["V_t after pulse", f(R.vtNow, 2) + " V", ok ? "good" : "warn"],
-      ["ΔV_t vs erased", f(dvt, 2) + " V", ""], ["Peak oxide field", (Math.max(...map(T.E, Math.abs)) / 1e6).toFixed(1) + " MV/cm", ""],
+      ["Operation", st.mode === "pgm" ? "Program" : "Erase", ""], ["Electrons on FG", f(T.nEnd, 0), ""], ["V_t after pulse", f(R.vtNow, 2) + " V", ok ? "good" : "warn"],
+      ["ΔV_t from this pulse", f(dvt, 2) + " V", ""], ["Peak oxide field", (Math.max(...map(T.E, Math.abs)) / 1e6).toFixed(1) + " MV/cm", ""],
       ["Verify", ok ? "pass" : "fail: more pulse", ok ? "good" : "warn"],
     ]);
-    api.q(".fgtxt").textContent = `floating gate: ${T.nEnd < 0 ? "+" + (-T.nEnd).toFixed(0) + " holes" : T.nEnd.toFixed(0) + " e⁻"}`;
+    api.q(".fgtxt").textContent = `floating gate: ${f(T.nEnd, 0)} e⁻`;
     api.plot("tp1", { xlog: true, xmin: 1e-9, xmax: T.tEnd, ymin: Math.min(0, T.V) * 1.15 - 1, ymax: Math.max(0, T.V) * 1.15 + 1, xlabel: "time (s)", ylabel: "V (V)", legend: true,
       series: [{ x: T.t, y: map(T.t, () => T.V), color: C.ph, w: 2.2, label: "V_CG" }, { x: T.t, y: map(T.n, (nn) => vfg(T.V, nn)), color: C.e, w: 1.6, dash: [4, 3], label: "V_FG" }], cursor: tc });
-    api.eqv("tp1", `V_FG(t = 0) = 0.65 × ${f(T.V, 1)} = ${f(AG * T.V, 2)} V; at the end ${f(vfg(T.V, T.nEnd), 2)} V`);
+    api.eqv("tp1", `V_FG(t = 0) = ${AG} × ${f(T.V, 1)}${T.n0 ? " − " + ((T.n0 * q) / CT).toFixed(2) : ""} = ${f(vfg(T.V, T.n0), 2)} V; at the end ${f(vfg(T.V, T.nEnd), 2)} V`);
     api.ro("tp1", [["Amplitude", f(T.V, 1) + " V"], ["Width", fSI(T.tEnd, "s", 1)], ["V_FG at cursor", f(vfg(T.V, T.n[cur]), 2) + " V"]]);
     api.plot("tp2", { xlog: true, xmin: 1e-9, xmax: T.tEnd, xlabel: "time (s)", ylabel: "|E| (MV/cm)", series: [{ x: T.t, y: map(T.E, (e) => Math.abs(e) / 1e6), color: C.heat, w: 2 }], cursor: tc }, 0);
-    api.plot("tp2", { xlog: true, ylog: true, xmin: 1e-9, xmax: T.tEnd, ymin: 1e-8, ymax: 10, ylabel: "J (A/cm²)", series: [{ x: T.t, y: map(T.J, (j) => Math.max(j, 1e-12)), color: C.e, w: 2 }], cursor: tc }, 1);
+    api.plot("tp2", { xlog: true, ylog: true, xmin: 1e-9, xmax: T.tEnd, ymin: 1e-8, ymax: 1e3, ylabel: "J (A/cm²)", series: [{ x: T.t, y: map(T.J, (j) => Math.max(j, 1e-12)), color: C.e, w: 2 }], cursor: tc }, 1);
     api.ro("tp2", [["E at cursor", (Math.abs(T.E[cur]) / 1e6).toFixed(2) + " MV/cm"], ["J at cursor", T.J[cur].toExponential(1) + " A/cm²"], ["Electrons/s", (T.J[cur] * AREA / q).toExponential(1)]]);
-    api.plot("tp3", { xlog: true, xmin: 1e-9, xmax: T.tEnd, ymin: -1, ymax: 6, xlabel: "time (s)", ylabel: "V_t from CG (V)", series: [{ x: T.t, y: T.vt, color: C.ok, w: 2.2 }], hlines: [{ y: 3, color: C.muted, dash: [3, 3], label: "program verify" }, { y: 0.9, color: C.muted, dash: [2, 3], label: "erase verify" }], cursor: tc });
-    api.ro("tp3", [["Electrons at cursor", T.n[cur].toFixed(0)], ["V_t at cursor", f(T.vt[cur], 2) + " V"], ["ΔV_t per 100 e⁻", ((100 * q) / (AG * CT)).toFixed(2) + " V"]]);
-    api.plot("tp4", { xmin: -2, xmax: 7, ylog: true, ymin: 1e-12, ymax: 1e-4, xlabel: "V_CG (V)", ylabel: "I_D (A)", legend: true,
-      series: [{ x: R.vg, y: R.idE, color: C.ok, w: 2, label: "erased" }, { x: R.vg, y: R.idP, color: C.rf, w: 2.2, label: "after pulse" }],
+    api.plot("tp3", { xlog: true, xmin: 1e-9, xmax: T.tEnd, ymin: -4, ymax: 8, xlabel: "time (s)", ylabel: "V_t from CG (V)", series: [{ x: T.t, y: T.vt, color: C.ok, w: 2.2 }], hlines: [{ y: 4, color: C.muted, dash: [3, 3], label: "program verify" }, { y: 0, color: C.muted, dash: [2, 3], label: "erase verify" }], cursor: tc });
+    api.ro("tp3", [["Electrons at cursor", f(T.n[cur], 0)], ["V_t at cursor", f(T.vt[cur], 2) + " V"], ["ΔV_t per 100 e⁻", ((100 * q) / (AG * CT)).toFixed(2) + " V"]]);
+    api.plot("tp4", { xmin: -4, xmax: 8, ylog: true, ymin: 1e-12, ymax: 1e-4, xlabel: "V_CG (V)", ylabel: "I_D (A)", legend: true,
+      series: [{ x: R.vg, y: R.idE, color: C.ok, w: 2, label: "before pulse" }, { x: R.vg, y: R.idP, color: C.rf, w: 2.2, label: "after pulse" }],
       vlines: [{ x: st.Vread, color: C.ink, dash: [3, 3], label: "V_read" }], hlines: [{ y: 1e-7, color: C.muted, dash: [2, 3], label: "sense level" }] });
     const bit = (i) => (i > 1e-7 ? "1 (conducts)" : "0 (off)");
-    api.ro("tp4", [["Erased cell reads", bit(R.read.ers)], ["This cell reads", bit(R.read.now)], ["Window", f(dvt, 2) + " V"]]);
-    api.plot("a1", { xmin: 0, xmax: 18, ylog: true, ymin: 1e-14, ymax: 100, xlabel: "E (MV/cm)", ylabel: "J (A/cm²)", series: [{ x: map(R.Es, (e) => e / 1e6), y: map(R.Js, (j) => Math.max(j, 1e-20)), color: C.ink, w: 2 }],
-      vbands: [{ x0: 0, x1: 3, color: C.ok, a: 0.12, label: "read" }, { x0: 12, x1: 18, color: C.rf, a: 0.12, label: "program/erase" }], points: [{ x: Math.abs(T.E[cur]) / 1e6, y: Math.max(T.J[cur], 1e-14), color: C.e }] });
-    api.ro("a1", [["J at 3 MV/cm", fnJ(3e6).toExponential(0) + " A/cm²"], ["J at 15 MV/cm", fnJ(1.5e7).toExponential(1) + " A/cm²"]]);
-    api.plot("a2", { xlog: true, xmin: 1, xmax: 1e9, ymin: -1, ymax: 6, xlabel: "time (s)", ylabel: "V_t (V)", legend: true,
+    api.ro("tp4", [["Before the pulse", bit(R.read.before)], ["After the pulse", bit(R.read.now)], ["V_t shift", f(dvt, 2) + " V"]]);
+    api.plot("a1", { xmin: 0, xmax: 18, ylog: true, ymin: 1e-14, ymax: 1e4, xlabel: "E (MV/cm)", ylabel: "J (A/cm²)", series: [{ x: map(R.Es, (e) => e / 1e6), y: map(R.Js, (j) => Math.max(j, 1e-20)), color: C.ink, w: 2 }],
+      vbands: [{ x0: 0, x1: 3, color: C.ok, a: 0.12, label: "read" }, { x0: 9, x1: 14, color: C.rf, a: 0.12, label: "program/erase" }], points: [{ x: Math.abs(T.E[cur]) / 1e6, y: Math.max(T.J[cur], 1e-14), color: C.e }] });
+    api.ro("a1", [["J at 3 MV/cm", fnJ(3e6).toExponential(0) + " A/cm²"], ["J at 10 MV/cm", fnJ(1e7).toExponential(1) + " A/cm²"]]);
+    api.plot("a2", { xlog: true, xmin: 1, xmax: 1e9, ymin: 0, ymax: 8, xlabel: "time (s)", ylabel: "V_t (V)", legend: true,
       series: [{ x: R.tret, y: R.ret85, color: C.muted, w: 1.2, dash: [3, 3], label: "85 °C" }, { x: R.tret, y: R.ret, color: C.heat, w: 2.2, label: st.Tret + " °C" }],
       vlines: [{ x: 3.15e8, color: C.ink, dash: [2, 3], label: "10 years" }], hlines: [{ y: st.Vread, color: C.bad, dash: [3, 3], label: "V_read" }] });
     const lost = R.ret.findIndex((v) => v < st.Vread);
-    api.ro("a2", [["Bit lost after", lost < 0 ? "> 30 years" : fSI(R.tret[lost], "s", 1)], ["Bake", st.Tret + " °C"]]);
+    api.ro("a2", [["Bit lost after", R.vtStart < st.Vread ? "not programmed" : lost < 0 ? "> 30 years" : fTime(R.tret[lost])], ["Bake", st.Tret + " °C"]]);
   },
 };
 
