@@ -3,6 +3,7 @@ import { buildGrid, solvePoisson, depletedSpans, interp, visDensity, fSI, f, Ut3
 import { map, linspace, logspace } from "../lib/plot.js";
 
 const PI = Math.PI, Ut = Ut300;
+const VSATN = 0.3; // V_CE below which the base–collector junction conducts and stores charge: the f_T formula no longer holds
 const DEG = 0.74; // band-gap reduction per unit Ge fraction (eV), mostly in the valence band
 
 // ---------- compact model ----------
@@ -20,7 +21,7 @@ function bjt(VBE, VCE, p) {
   let vbe = VBE, Ic = 0, Ib = 0;
   for (let k = 0; k < 40; k++) {
     const Icf = p.Is * Math.exp(Math.min(vbe, 1.2) / Ut);
-    Ic = (Icf / Math.sqrt(1 + Icf / p.IKF)) * (1 + Math.max(VCE - vbe, 0) / p.VA) * (VCE > 0.05 ? 1 - Math.exp(-VCE / 0.08) : VCE / 0.08);
+    Ic = (Icf / Math.sqrt(1 + Icf / p.IKF)) * (1 + Math.max(VCE - vbe, 0) / p.VA) * (1 - Math.exp(-VCE / 0.08));
     Ib = Icf / p.beta0 + p.Ise * Math.exp(Math.min(vbe, 1.2) / (2 * Ut));
     const next = VBE - Ib * p.rb - (Ic + Ib) * p.re;
     if (Math.abs(next - vbe) < 1e-7) break;
@@ -127,13 +128,13 @@ const atomic = {
   readouts(S, st) {
     const sp = speed(S.op.Ic, st.VCE, st.VBE, S.p);
     return [["I_C (1 µm² emitter)", fSI(S.op.Ic, "A")], ["β = I_C/I_B", (S.op.Ic / Math.max(S.op.Ib, 1e-30)).toFixed(0)], ["Base ΔE_g grading", (S.p.dEg * 1000).toFixed(0) + " meV"],
-      ["Base transit τ_B", (S.p.tauB * 1e12).toFixed(2) + " ps"], ["f_T", (sp.fT / 1e9).toFixed(0) + " GHz"]];
+      ["Base transit τ_B", (S.p.tauB * 1e12).toFixed(2) + " ps"], ["f_T", st.VCE < VSATN ? "— (saturated)" : (sp.fT / 1e9).toFixed(0) + " GHz"]];
   },
   foot: "1D Poisson along the emitter axis: n⁺ emitter | 2×10¹⁸ spacer | 20 nm p⁺ base (4×10¹⁹) with Ge graded 0.3→1 × peak (E_g reduced by 0.74 eV per unit Ge fraction) | 6×10¹⁷ collector | n⁺ subcollector. Electron quasi-Fermi level of the emitter through the base, hole quasi-Fermi level at V_BE. Illustrative values.",
 };
 
 // ---------- bench ----------
-const VBEs = linspace(0.4, 1.0, 121);
+const VBEs = linspace(0.4, 1.0, 121), VB_FAM = [0.8, 0.83, 0.86, 0.89, 0.92];
 const bench = {
   intro: "Two source-meters bias the base and the collector; a vector network analyser measures the current gain h₂₁ to extract f_T and f_max. Explore what the germanium in the base buys you.",
   controls: [
@@ -159,9 +160,9 @@ const bench = {
   <path class="w" d="M448,150 L500,118 V74 H600 M448,186 L500,218 V290 H480 M485,296 H515 M492,302 H508"/>
   <path class="w" d="M488,212 l12,6 -4,-12" fill="var(--ink)"/>
   <text class="sub" x="510" y="286">emitter</text>
-  <text class="lb" x="470" y="250" text-anchor="middle">SiGe HBT</text><text class="sub hbttxt" x="470" y="266" text-anchor="middle"></text>
+  <text class="lb" x="395" y="250" text-anchor="middle">SiGe HBT</text><text class="sub hbttxt" x="395" y="268" text-anchor="middle"></text>
   <rect class="bx" x="660" y="200" width="200" height="56" rx="5"/><text class="lb" x="760" y="224" text-anchor="middle">VNA, port 1 → 2</text><text class="sub" x="760" y="243" text-anchor="middle">h₂₁(f) → f_T, U(f) → f_max</text>
-  <path class="rf" d="M290,184 V300 H760 V256 M560,74 V110 H700 V200" stroke-dasharray="4 3"/>`,
+  <path class="rf" d="M290,184 V318 H760 V256 M560,74 V110 H700 V200" stroke-dasharray="4 3"/>`,
   },
   tps: [{ n: 1, x: 380, y: 168, label: "base drive" }, { n: 2, x: 540, y: 96, label: "collector" }, { n: 3, x: 470, y: 128, label: "current gain" }, { n: 4, x: 700, y: 180, label: "VNA" }],
   sections: [{ k: "tp", t: "Test points", n: "DC first, then high frequency." }, { k: "ana", t: "Why SiGe", n: "The germanium grading is a design knob for speed and gain." }],
@@ -172,7 +173,7 @@ const bench = {
     { id: "tp4", tp: 4, s: "tp", d: "opt", dn: "RF", t: "VNA: f_T and f_max vs I_C", x: "f_T rises with current (junction capacitances charge faster), peaks, then drops when the Kirk effect pushes the base into the collector.", eq: "1/(2πf<sub>T</sub>) = τ<sub>F</sub> + (C<sub>je</sub>+C<sub>bc</sub>)U<sub>T</sub>/I<sub>C</sub> + (r<sub>e</sub>+r<sub>c</sub>)C<sub>bc</sub><br>f<sub>max</sub> = <span class=\"rt\">√</span><span class=\"rad\">f<sub>T</sub>/(8πr<sub>b</sub>C<sub>bc</sub>)</span>", h: "tall" },
     { id: "a1", chip: "τ_B(Ge)", s: "ana", d: "an", dn: "grading", t: "Base transit time vs Ge grading", x: "A linearly graded band gap creates a drift field in the base. Electrons cross it several times faster than by diffusion alone.", eq: "τ<sub>B</sub> = (W<sub>B</sub>²/D<sub>n</sub>)·(1/η)[1 − (1 − e<sup>−η</sup>)/η] → W<sub>B</sub>²/(2D<sub>n</sub>) when η → 0" },
   ],
-  foot: "Model: Gummel–Poon-style DC with high-injection knee (I_KF = 12 mA), emitter/base series resistance (3 Ω / 20 Ω), Early voltage 15 + 400·x_Ge V (empirical); base 20 nm, D_n = 4.5 cm²/s, Ge graded from 0.3 to 1 × peak, density-of-states changes ignored; β = 25 for a silicon base; collector 6×10¹⁷ cm⁻³ with transit time W_C/2v_sat over its depletion width, Kirk current qv_satN_CA_E·(1 + V_CB/1.2 V) = 9.6 mA at V_CB = 0, C_je = 12 fF, C_bc = 6 fF at 0 V; emitter area 1 µm². Illustrative values.",
+  foot: "Model: Gummel–Poon-style DC with high-injection knee (I_KF = 12 mA), emitter/base series resistance (3 Ω / 20 Ω), Early voltage 15 + 400·x_Ge V (empirical); base 20 nm, D_n = 4.5 cm²/s, Ge graded from 0.3 to 1 × peak, density-of-states changes ignored; β = 25 for a silicon base; collector 6×10¹⁷ cm⁻³ with transit time W_C/2v_sat over its depletion width, Kirk current qv_satN_CA_E·(1 + V_CB/1.2 V) = 9.6 mA at V_CB = 0 (the V_CB term is empirical), C_je = 12 fF, C_bc = 6 fF at 0 V; emitter area 1 µm². Illustrative values.",
   sim(st) {
     const p = params(st), pSi = params({ ...st, ge: 0 });
     const R = { p };
@@ -181,7 +182,7 @@ const bench = {
     R.gIc = map(VBEs, (v) => bjt(v, st.VCE, p).Ic); R.gIb = map(VBEs, (v) => bjt(v, st.VCE, p).Ib);
     R.sIc = map(VBEs, (v) => bjt(v, st.VCE, pSi).Ic);
     R.vce = linspace(0, 3, 121);
-    R.fam = [0.8, 0.83, 0.86, 0.89, 0.92].map((vb) => map(R.vce, (vc) => bjt(vb, vc, p).Ic));
+    R.fam = VB_FAM.map((vb) => map(R.vce, (vc) => bjt(vb, vc, p).Ic));
     R.cur = map(R.vce, (vc) => bjt(st.VBE, vc, p).Ic);
     R.ic = logspace(-6, -1.6, 90);
     // invert I_C → V_BE by bisection for the RF curves
@@ -198,10 +199,11 @@ const bench = {
   render(R, api) {
     const { st, C } = api, p = R.p, op = R.op;
     const beta = op.Ic / Math.max(op.Ib, 1e-30);
+    const ghz = (v) => (st.VCE < VSATN ? "—" : (v / 1e9).toFixed(0) + " GHz");
     api.status([
       ["I_C", fSI(op.Ic, "A"), ""], ["I_B", fSI(op.Ib, "A"), ""], ["β", beta.toFixed(0), ""],
-      ["f_T", (R.sp.fT / 1e9).toFixed(0) + " GHz", ""], ["f_max", (R.sp.fmax / 1e9).toFixed(0) + " GHz", ""],
-      ["Region", st.VCE < 0.3 ? "saturation" : op.Ic > R.sp.Ik ? "Kirk (high injection)" : "forward active", st.VCE < 0.3 || op.Ic > R.sp.Ik ? "warn" : "good"],
+      ["f_T", ghz(R.sp.fT), ""], ["f_max", ghz(R.sp.fmax), ""],
+      ["Region", st.VCE < VSATN ? "saturation" : op.Ic > R.sp.Ik ? "Kirk (high injection)" : "forward active", st.VCE < VSATN || op.Ic > R.sp.Ik ? "warn" : "good"],
     ]);
     api.q(".hbttxt").textContent = `${st.ge} % Ge, A_E = 1 µm²`;
     api.plot("tp1", { xmin: 0.4, xmax: 1.0, ylog: true, ymin: 1e-14, ymax: 1e-1, xlabel: "V_BE (V)", ylabel: "I (A)", legend: true,
@@ -209,16 +211,16 @@ const bench = {
       points: [{ x: st.VBE, y: op.Ic, color: C.rf }, { x: st.VBE, y: op.Ib, color: C.ph }] });
     api.eqv("tp1", `I_S gain from Ge = ×${p.gamma.toFixed(1)} → I_C(${st.VBE.toFixed(3)} V) = ${fSI(op.Ic, "A")}`);
     api.ro("tp1", [["I_C", fSI(op.Ic, "A")], ["I_B", fSI(op.Ib, "A")], ["Internal V_BE", op.vbe.toFixed(3) + " V"]]);
-    api.plot("tp2", { xmin: 0, xmax: 3, ymin: 0, xlabel: "V_CE (V)", ylabel: "I_C (mA)", series: [...R.fam.map((y) => ({ x: R.vce, y: map(y, (v) => v * 1e3), color: C.muted, w: 1 })), { x: R.vce, y: map(R.cur, (v) => v * 1e3), color: C.rf, w: 2.2 }],
+    api.plot("tp2", { xmin: 0, xmax: 3, ymin: 0, xlabel: "V_CE (V)", ylabel: "I_C (mA)", series: [...R.fam.map((y, i) => ({ x: R.vce, y: map(y, (v) => v * 1e3), color: C.muted, w: 1, label: `V_BE = ${VB_FAM[i]} V` })), { x: R.vce, y: map(R.cur, (v) => v * 1e3), color: C.rf, w: 2.2, label: "at the set V_BE" }],
       vlines: [{ x: 1.7, color: C.bad, dash: [3, 3], label: "BV_CEO ≈ 1.7 V" }], points: [{ x: st.VCE, y: op.Ic * 1e3, color: C.ink }] });
     api.ro("tp2", [["V_A", p.VA.toFixed(0) + " V"], ["r_out", fSI((p.VA + st.VCE) / Math.max(op.Ic, 1e-12), "Ω")], ["g_m (at the terminals)", fSI((bjt(st.VBE + 5e-4, st.VCE, p).Ic - bjt(st.VBE - 5e-4, st.VCE, p).Ic) / 1e-3, "S")]]);
     api.plot("tp3", { xlog: true, xmin: 1e-6, xmax: 0.025, ymin: 0, xlabel: "I_C (A)", ylabel: "β", series: [{ x: R.ic, y: R.beta, color: C.ok, w: 2.2 }], points: [{ x: Math.max(op.Ic, 1e-6), y: beta, color: C.ink }] });
     api.ro("tp3", [["β now", beta.toFixed(0)], ["β peak", Math.max(...R.beta).toFixed(0)]]);
-    api.plot("tp4", { xlog: true, xmin: 1e-6, xmax: 0.025, ymin: 0, xlabel: "I_C (A)", ylabel: "f (GHz)", legend: true,
+    api.plot("tp4", { xlog: true, xmin: 1e-6, xmax: 0.06, ymin: 0, xlabel: "I_C (A)", ylabel: "f (GHz)", legend: true,
       series: [{ x: R.ic, y: R.fTsi, color: C.muted, w: 1.2, dash: [3, 3], label: "f_T (Si base)" }, { x: R.ic, y: R.fT, color: C.opt, w: 2.2, label: "f_T" }, { x: R.ic, y: R.fmax, color: C.ph, w: 2, label: "f_max" }],
       vlines: [{ x: R.sp.Ik, color: C.bad, dash: [2, 3], label: "Kirk" }], points: [{ x: Math.max(op.Ic, 1e-6), y: R.sp.fT / 1e9, color: C.ink }] });
-    api.eqv("tp4", `τ_F = ${(R.sp.tauF * 1e12).toFixed(2)} ps (τ_B = ${(p.tauB * 1e12).toFixed(2)} ps) → f_T = ${(R.sp.fT / 1e9).toFixed(0)} GHz`);
-    api.ro("tp4", [["f_T", (R.sp.fT / 1e9).toFixed(0) + " GHz"], ["f_max", (R.sp.fmax / 1e9).toFixed(0) + " GHz"], ["C_bc", (R.sp.Cbc * 1e15).toFixed(1) + " fF"], ["Peak f_T", Math.max(...R.fT).toFixed(0) + " GHz"]]);
+    api.eqv("tp4", `τ_F = ${(R.sp.tauF * 1e12).toFixed(2)} ps (τ_B = ${(p.tauB * 1e12).toFixed(2)} ps)${st.VCE < VSATN ? "; saturated, so no f_T is quoted" : " → f_T = " + ghz(R.sp.fT)}`);
+    api.ro("tp4", [["f_T", ghz(R.sp.fT)], ["f_max", ghz(R.sp.fmax)], ["C_bc", (R.sp.Cbc * 1e15).toFixed(1) + " fF"], ["Peak f_T", ghz(1e9 * Math.max(...R.fT))]]);
     api.plot("a1", { xmin: 0, xmax: 30, ymin: 0, xlabel: "peak Ge (%)", ylabel: "τ_B (ps) · f_T,peak (100 GHz)", legend: true, series: [{ x: R.ges, y: R.tauB, color: C.dc, w: 2, label: "τ_B (ps)" }, { x: R.ges, y: map(R.fTpk, (v) => v / 100), color: C.opt, w: 2, label: "f_T peak (×100 GHz)" }], vlines: [{ x: st.ge, color: C.ink, dash: [2, 3] }] });
     api.ro("a1", [["ΔE_g across base", (p.dEg * 1000).toFixed(0) + " meV"], ["τ_B", (p.tauB * 1e12).toFixed(3) + " ps"], ["vs Si", "÷" + (params({ ...st, ge: 0 }).tauB / p.tauB).toFixed(1)]]);
   },

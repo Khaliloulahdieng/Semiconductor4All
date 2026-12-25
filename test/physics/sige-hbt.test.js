@@ -50,3 +50,14 @@ test("terminal I_C slope is 60 mV per decade at low current", () => {
   const a = sim({ VBE: 0.6 }).op.Ic, b = sim({ VBE: 0.66 }).op.Ic;
   near(60 / Math.log10(b / a), 59.5, 0.03, "mV/decade");
 });
+
+test("no f_T is quoted in saturation, where the base–collector junction stores charge", () => {
+  const ft = (set) => { const st = stateOf(atomic, set); return atomic.readouts(atomic.solve(st), st).find((r) => r[0] === "f_T")[1]; };
+  assert.match(ft({ VBE: 0.85, VCE: 0.2 }), /saturated/);
+  assert.match(ft({ VBE: 0.85, VCE: 1.5 }), /GHz/);
+});
+
+test("output curves rise monotonically from the origin", () => {
+  const R = sim({});
+  for (const y of R.fam) { assert.equal(y[0], 0); for (let i = 1; i < y.length; i++) assert.ok(y[i] > y[i - 1], `drop at V_CE = ${R.vce[i]}`); }
+});
