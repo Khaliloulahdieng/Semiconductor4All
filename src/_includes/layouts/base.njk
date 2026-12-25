@@ -25,6 +25,11 @@
   {%- if katex %}
   <link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
   {%- endif %}
+  {%- set tkLd = technologies | findTech(tech) %}
+  {%- set ld = { site: site, url: page.url, title: title, description: pageDesc, deviceId: deviceId, specs: specs, techId: tkLd.id, techName: tkLd.name, isPost: layout == 'layouts/post.njk', date: page.date, updated: updated, tags: tags, image: image, tag: tag } | structuredData %}
+  {%- if ld %}
+  <script type="application/ld+json">{{ ld | jsonForScript | safe }}</script>
+  {%- endif %}
   <script>try{var t=localStorage.getItem("s4a-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>

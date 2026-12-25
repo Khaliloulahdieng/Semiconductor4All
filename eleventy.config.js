@@ -2,6 +2,7 @@ import { HtmlBasePlugin } from "@11ty/eleventy";
 import { feedPlugin } from "@11ty/eleventy-plugin-rss";
 import { eleventyImageTransformPlugin } from "@11ty/eleventy-img";
 import markdownItKatexModule from "@vscode/markdown-it-katex";
+import { structuredData, jsonForScript } from "./src/_includes/structured-data.js";
 import site from "./src/_data/site.json" with { type: "json" };
 
 const markdownItKatex = markdownItKatexModule.default || markdownItKatexModule;
@@ -67,6 +68,8 @@ export default function (eleventyConfig) {
   );
   eleventyConfig.addFilter("isoDate", (d) => new Date(d).toISOString().slice(0, 10));
   eleventyConfig.addFilter("slug2", (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""));
+  eleventyConfig.addFilter("structuredData", structuredData);
+  eleventyConfig.addFilter("jsonForScript", jsonForScript);
   eleventyConfig.addFilter("absUrl", (path, base) => new URL(path, base).href);
 
   // ---------- shortcodes ----------
